@@ -136,7 +136,7 @@ function abaClientes(wb: ExcelJS.Workbook, { periodo, clientes, total }: DadosCl
     { titulo: 'Cliente', largura: 30 },
     { titulo: 'Taxi', largura: 7 },
     { titulo: 'Status', largura: 9 },
-    { titulo: 'Contas WABA', largura: 9, fmt: FMT.inteiro },
+    { titulo: 'Contas de mensagens', largura: 12, fmt: FMT.inteiro },
     { titulo: 'Enviadas', largura: 12, fmt: FMT.inteiro },
     { titulo: 'Entregues', largura: 12, fmt: FMT.inteiro },
     { titulo: 'Taxa de entrega', largura: 10, fmt: FMT.pct },
@@ -216,7 +216,7 @@ function abaClientes(wb: ExcelJS.Workbook, { periodo, clientes, total }: DadosCl
     });
   }
   notas(s, rt.number, n, [
-    'Custo estimado em R$: a Meta informa o custo na moeda de cada WABA; as contas em dólar são convertidas pela cotação de cada dia (PTAX do Banco Central ou cadastro manual). A cobrança oficial é a fatura da Meta.',
+    'Custo estimado em R$: a Meta informa o custo na moeda de cada conta; as contas em dólar são convertidas pela cotação de cada dia (PTAX do Banco Central ou cadastro manual). A cobrança oficial é a fatura da Meta.',
     '"Parcial": parte do período sem custo informado pela Meta, então o valor real é maior ou igual. "Indisponível": a Meta não informa custo (ex.: linha de crédito de parceiro) ou falta a cotação. Custo ausente nunca é tratado como zero.',
     'Custo Fasterisk: só clientes Taxi. Preço do grupo de custo × todas as mensagens (para o Taxi não há grátis); é o valor que o cliente vê no dashboard.',
     'Enviadas e entregues contam todas as mensagens. Mensagens cobradas e grátis seguem a classificação de cobrança da Meta (pricing_analytics), que conta só as entregues.',
@@ -477,7 +477,7 @@ export function criarExportacaoService(d: {
       if (resumo.total.volume === 0) r.addRow(['Nenhum consumo no período']);
 
       const n = wb.addWorksheet('Por número');
-      n.addRow(['WABA', 'Número', 'Nome verificado', 'Qualidade', 'Enviadas', 'Entregues', 'Taxa (%)',
+      n.addRow(['Conta de mensagens', 'Número', 'Nome verificado', 'Qualidade', 'Enviadas', 'Entregues', 'Taxa (%)',
         'Marketing', 'Utilidade', 'Autenticação', 'Serviço', 'Custo R$', '% do total']);
       for (const x of resumo.porNumero) {
         n.addRow([x.conta, x.display, x.nomeVerificado ?? '', x.qualidade, x.enviadas, x.entregues, pct(x.taxaEntrega),

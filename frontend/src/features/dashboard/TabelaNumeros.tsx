@@ -25,7 +25,7 @@ export function TabelaNumeros({ resumo, foco }: { resumo: Resumo; foco?: Grupo |
           <Table className="text-xs">
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-5">WABA</TableHead>
+                <TableHead className="pl-5">Conta de mensagens</TableHead>
                 <TableHead>Número</TableHead>
                 <TableHead>Nome verificado</TableHead>
                 <TableHead>Qualidade</TableHead>

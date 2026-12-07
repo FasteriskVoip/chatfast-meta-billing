@@ -75,7 +75,7 @@ export function Filtros({ opcoes, valor, onAplicar, agora = () => new Date() }: 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
         {/* No celular os campos ficam recolhidos: os atalhos resolvem a maioria dos casos. */}
         <div id="filtros-campos" className={`${aberto ? 'grid' : 'hidden'} flex-1 grid-cols-1 gap-3 sm:grid sm:grid-cols-2 lg:grid-cols-5`}>
-          <Escolha id="filtro-waba" rotulo="WABA" vazio="Todas as contas" valor={f.contaId}
+          <Escolha id="filtro-waba" rotulo="Conta de mensagens" vazio="Todas as contas" valor={f.contaId}
             onChange={(v) => setF((x) => ({ ...x, contaId: v, numeroId: '' }))}
             opcoes={opcoes.contas.map((c) => ({ valor: c.id, texto: c.nome }))} />
           <Escolha id="filtro-numero" rotulo="Número" vazio="Todos os números" valor={f.numeroId}

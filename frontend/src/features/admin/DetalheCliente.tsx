@@ -14,6 +14,7 @@ import { api, mensagemDeErro } from '@/lib/api';
 import { AlertasConsumo } from './AlertasConsumo';
 import { ContaWaba } from './ContaWaba';
 import { FormConta } from './FormConta';
+import { NomeEditavel } from './NomeEditavel';
 import { PILULA, TituloCartao } from '@/components/shared/visual';
 import { CampoChave } from './Formulario';
 import { formatarPreco, linkVerDashboard, type ClienteDetalhe, type GrupoCusto } from './tipos';
@@ -34,13 +35,16 @@ export function DetalheCliente({ clienteId, alertasAtivos, onVoltar, onAlterada 
   }, [clienteId, onAlterada]);
   useEffect(carregar, [carregar]);
 
+  /** true se salvou; no erro mostra o toast e devolve false. */
   async function patch(dados: object, ok: string) {
     try {
       await api.patch(`/admin/clientes/${clienteId}`, dados);
       toast.success(ok);
       carregar();
+      return true;
     } catch (e) {
       toast.error(mensagemDeErro(e));
+      return false;
     }
   }
 
@@ -62,7 +66,7 @@ export function DetalheCliente({ clienteId, alertasAtivos, onVoltar, onAlterada 
           <div className="space-y-1">
             <h2 className="flex flex-wrap items-center gap-2 text-lg font-bold text-slate-800">
               <Building2 className="size-5 text-blue-600" aria-hidden />
-              {c.nome}
+              <NomeEditavel nome={c.nome} rotulo="da empresa" onSalvar={(nome) => patch({ nome }, 'Nome da empresa alterado')} />
               {inativo
                 ? <Badge className={TOM.neutro}>Inativo desde {c.inativoDesde ? formatarData(c.inativoDesde) : '—'}</Badge>
                 : <Badge className={TOM.sucesso}>Ativo</Badge>}
@@ -118,7 +122,7 @@ export function DetalheCliente({ clienteId, alertasAtivos, onVoltar, onAlterada 
           className="space-y-2 rounded-xl border border-slate-100 bg-slate-50 p-4"
           onSubmit={(e) => {
             e.preventDefault();
-            void patch({ tokenChatfast: token }, 'Token Chatfast atualizado').then(() => setToken(''));
+            void patch({ tokenChatfast: token }, 'Token Chatfast atualizado').then((ok) => ok && setToken(''));
           }}
         >
           <TituloCartao icone={KeyRound} titulo="Token Chatfast" descricao={<>Usado para validar quem abre o dashboard. Atual termina em <span className="font-mono">••••{c.tokenChatfastUltimos4}</span>.</>} />
@@ -147,14 +151,14 @@ export function DetalheCliente({ clienteId, alertasAtivos, onVoltar, onAlterada 
       </section>
 
       <div className="entrar flex flex-wrap items-center justify-between gap-3" style={{ animationDelay: '60ms' }}>
-        <TituloCartao icone={Smartphone} titulo={<>Contas WABA <span className="font-normal text-slate-400 tabular-nums">({c.contas.length})</span></>}
+        <TituloCartao icone={Smartphone} titulo={<>Contas de Mensagens <span className="font-normal text-slate-400 tabular-nums">({c.contas.length})</span></>}
           descricao="Cada conta do WhatsApp Business deste cliente." />
         {c.contas.length > 0 && <Button className={PILULA} onClick={() => setNovaConta(true)}><Plus aria-hidden /> Nova conta</Button>}
       </div>
 
       {c.contas.length === 0 && (
         <section className="entrar rounded-2xl border border-dashed border-slate-200 bg-card" style={{ animationDelay: '120ms' }}>
-          <Vazio icone={Smartphone} texto="Nenhuma conta WABA cadastrada. Cadastre a conta para começar a coletar o consumo deste cliente.">
+          <Vazio icone={Smartphone} texto="Nenhuma conta de mensagens cadastrada. Cadastre a conta para começar a coletar o consumo deste cliente.">
             <Button className={PILULA} onClick={() => setNovaConta(true)}><Plus aria-hidden /> Nova conta</Button>
           </Vazio>
         </section>

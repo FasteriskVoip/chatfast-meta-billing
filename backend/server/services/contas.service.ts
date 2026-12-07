@@ -60,7 +60,7 @@ export function criarContasService(d: Deps) {
     async criar(clienteId: string, dados: { wabaId: string; token: string; nome?: string }, autor: string) {
       const cliente = await d.repo.clientePorId(clienteId);
       if (!cliente) throw new ErroNegocio(404, 'NAO_ENCONTRADO', 'Cliente não encontrado');
-      if (await d.repo.contaPorWabaId(dados.wabaId)) throw new ErroNegocio(409, 'DUPLICADO', 'WABA já cadastrada');
+      if (await d.repo.contaPorWabaId(dados.wabaId)) throw new ErroNegocio(409, 'DUPLICADO', 'Conta de mensagens já cadastrada');
       // ponytail: token salvo sem debug_token (a Meta recusava tokens de System User de outro app); expiração fica nula.
       // Salva mesmo se a Meta recusar agora: a sync em segundo plano registra o erro na conta e, quando passar,
       // corrige moeda/fuso e traz os números.

@@ -12,6 +12,7 @@ import { ROTULO_QUALIDADE, TOM } from '@/components/shared/tons';
 import { Vazio } from '@/components/shared/Vazio';
 import { api, mensagemDeErro } from '@/lib/api';
 import { PILULA } from '@/components/shared/visual';
+import { NomeEditavel } from './NomeEditavel';
 import { ROTULO_EXECUCAO, ROTULO_STATUS, type Conta, type Execucao } from './tipos';
 
 const rotulo = (mapa: Record<string, { texto: string; cls: string }>, chave: string) =>
@@ -50,6 +51,7 @@ export function ContaWaba({ conta, onAlterada }: { conta: Conta; onAlterada: () 
     void api.get<Execucao[]>(`${base}/execucoes`, { params: { limite: 10 } }).then((r) => setExecucoes(r.data)).catch(() => setExecucoes([]));
   useEffect(carregarExecucoes, [base]);
 
+  /** true se deu certo; no erro mostra o toast e devolve false. */
   async function acao(fn: () => Promise<unknown>, ok: string) {
     setOcupado(true);
     try {
@@ -57,8 +59,10 @@ export function ContaWaba({ conta, onAlterada }: { conta: Conta; onAlterada: () 
       toast.success(ok);
       onAlterada();
       carregarExecucoes();
+      return true;
     } catch (e) {
       toast.error(mensagemDeErro(e));
+      return false;
     } finally {
       setOcupado(false);
     }
@@ -84,12 +88,12 @@ export function ContaWaba({ conta, onAlterada }: { conta: Conta; onAlterada: () 
         <div className="space-y-1">
           <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold text-slate-800">
             <Smartphone className="size-4 text-blue-600" aria-hidden />
-            {conta.nome}
+            <NomeEditavel nome={conta.nome} rotulo="da conta de mensagens" onSalvar={(nome) => acao(() => api.patch(base, { nome }), 'Nome da conta alterado')} />
             <Badge className={status.cls}>{status.texto}</Badge>
             {conta.semCustoMeta && <Badge className={TOM.neutro}>Sem custo da Meta</Badge>}
             {conta.sincronizando && <Badge className={TOM.marca}><RefreshCw className="animate-spin" aria-hidden /> Sincronizando</Badge>}
           </h3>
-          <p className="text-xs text-slate-400">WABA <span className="font-mono">{conta.wabaId}</span></p>
+          <p className="text-xs text-slate-400">WABA ID <span className="font-mono">{conta.wabaId}</span></p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant="outline" disabled={ocupado} onClick={testar}><PlugZap aria-hidden /> Testar conexão</Button>
@@ -195,7 +199,7 @@ export function ContaWaba({ conta, onAlterada }: { conta: Conta; onAlterada: () 
           <Recolhivel icone={KeyRound} titulo="Trocar Access Token">
             <form className="flex flex-wrap gap-2 p-4" onSubmit={(e) => {
               e.preventDefault();
-              void acao(() => api.patch(base, { token }), 'Token trocado').then(() => setToken(''));
+              void acao(() => api.patch(base, { token }), 'Token trocado').then((ok) => ok && setToken(''));
             }}>
               <Input type="password" autoComplete="off" required aria-label="Novo Access Token" value={token}
                 onChange={(e) => setToken(e.target.value)} placeholder="Novo Access Token (System User)" className="w-80 max-w-full" />

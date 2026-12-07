@@ -75,3 +75,20 @@ describe('flag Cliente Taxi', () => {
     expect(r.json()).toMatchObject({ taxi: false });
   });
 });
+
+describe('renomear empresa e conta WABA', () => {
+  it('PATCH com nome grava sem espaços extras e audita; vazio → 400', async () => {
+    const repo = new RepoMemoria();
+    const c = repo.addCliente({ companyid: CID_A });
+    const conta = repo.addConta(c);
+    const { app } = await montarApp({ repo });
+    const patch = (url: string, payload: object) => app.inject({ method: 'PATCH', url, headers: auth(CID_FASTERISK, true), payload });
+
+    expect((await patch(`/api/admin/clientes/${c.id}`, { nome: '  Empresa Nova ' })).statusCode).toBe(200);
+    expect((await patch(`/api/admin/contas/${conta.id}`, { nome: 'Conta Nova' })).statusCode).toBe(200);
+    expect(repo.clientes[0]!.nome).toBe('Empresa Nova');
+    expect(repo.contas[0]!.nome).toBe('Conta Nova');
+    expect(repo.auditoria.at(-1)).toMatchObject({ acao: 'conta.editar', dados: { nome: 'Conta Nova' } });
+    expect((await patch(`/api/admin/clientes/${c.id}`, { nome: '  ' })).statusCode).toBe(400);
+  });
+});

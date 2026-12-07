@@ -33,7 +33,7 @@ export function FormConta({
   return (
     <Dialog open={aberto} onOpenChange={(a) => !a && onFechar()}>
       <DialogContent>
-        <DialogHeader><DialogTitle><Smartphone aria-hidden /> Nova conta WABA</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle><Smartphone aria-hidden /> Nova conta de mensagens</DialogTitle></DialogHeader>
         <form onSubmit={salvar} className="space-y-3">
           <Campo id="wabaId" rotulo="WABA ID" ajuda="O número da conta do WhatsApp Business. Fica no Gerenciador do WhatsApp da Meta, em Configurações da conta." required inputMode="numeric" value={f.wabaId} onChange={(e) => setF({ ...f, wabaId: e.target.value.trim() })} />
           <Campo id="nome" rotulo="Nome (opcional)" ajuda="Um apelido para reconhecer a conta. Se ficar vazio, usamos o nome que vem da Meta." value={f.nome} maxLength={120} onChange={(e) => setF({ ...f, nome: e.target.value })} />

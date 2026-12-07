@@ -86,7 +86,7 @@ export function GraficoCategorias({ resumo, foco }: { resumo: Resumo } & Foco) {
             <>
               Dados do pricing_analytics: contam as mensagens entregues por categoria. Serviço (respostas dentro da janela de 24h) e
               entradas por anúncio são gratuitos. O custo é aproximado, convertido para R$ pela cotação de cada dia, e não vem para
-              WABAs que usam a linha de crédito de um parceiro.
+              contas que usam a linha de crédito de um parceiro.
               {modo === 'custo' && ' Dias sem custo informado aparecem como zero no gráfico; confira os cards.'}
             </>
           )}

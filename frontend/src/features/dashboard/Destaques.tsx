@@ -1,5 +1,5 @@
 import { CalendarDays, CheckCheck, Gauge, Info, Receipt, Send, TrendingUp, Wallet } from 'lucide-react';
-import { formatarBRL, formatarData, formatarNumero, formatarPercentual } from '@/components/shared/formatos';
+import { formatarData, formatarNumero, formatarPercentual } from '@/components/shared/formatos';
 import { TOM } from '@/components/shared/tons';
 import { Kpi } from '@/components/shared/visual';
 import { formatarPreco } from '@/features/admin/tipos';
@@ -25,11 +25,7 @@ export function Destaques({ resumo, foco }: { resumo: Resumo; foco?: Grupo | nul
           </p>
           <p className="text-xs text-white/80">{formatarData(periodo.de)} a {formatarData(periodo.ate)}</p>
         </div>
-        <dl className="grid grid-cols-2 gap-3 rounded-xl bg-white/10 p-3 text-sm">
-          <div>
-            <dt className="text-[11px] text-white/70">Por mensagem cobrada</dt>
-            <dd className="font-semibold tabular-nums">{formatarBRL(total.custoMedioPorCobradaBrl)}</dd>
-          </div>
+        <dl className="rounded-xl bg-white/10 p-3 text-sm">
           <div>
             <dt className="text-[11px] text-white/70">{taxi ? 'Mensagens cobradas' : 'Cobradas · grátis'}</dt>
             <dd className="font-semibold tabular-nums">{formatarNumero(total.cobradas)}{!taxi && ` · ${formatarNumero(gratuitas)}`}</dd>

@@ -85,13 +85,13 @@ describe('consumo e relatório de todos os clientes', () => {
     // Maior custo primeiro.
     expect(linhas.map((l) => l.Cliente)).toEqual(['Clínica São José', 'Loja Sem Conta']);
     expect(linhas[0]).toMatchObject({
-      Taxi: 'Não', Status: 'Ativo', 'Contas WABA': 1, Enviadas: 500, Entregues: 500, 'Taxa de entrega': 1,
+      Taxi: 'Não', Status: 'Ativo', 'Contas de mensagens': 1, Enviadas: 500, Entregues: 500, 'Taxa de entrega': 1,
       'Mensagens cobradas': 99, 'Mensagens grátis': 0, 'Custo Meta estimado (R$)': 250, '% do custo total': 1,
       'Situação do custo': 'completo', companyid: CID_A,
     });
     expect(linhas[0]!['Custo por msg cobrada']).toBeCloseTo(250 / 99, 4);
     expect(linhas[1]).toMatchObject({ Taxi: 'Sim', 'Custo Meta estimado (R$)': 0, 'Taxa de entrega': '—' });
-    expect(total).toMatchObject({ 'Contas WABA': 1, Enviadas: 500, 'Mensagens cobradas': 99, 'Custo Meta estimado (R$)': 250, 'Situação do custo': 'completo' });
+    expect(total).toMatchObject({ 'Contas de mensagens': 1, Enviadas: 500, 'Mensagens cobradas': 99, 'Custo Meta estimado (R$)': 250, 'Situação do custo': 'completo' });
     expect(total['Custo por msg cobrada']).toBeCloseTo(250 / 99, 4);
   });
 

@@ -162,7 +162,7 @@ export function ListaClientes({ painel, onAbrir }: { painel: Painel | null; onAb
               </>
             )} />
           <Kpi icone={Users} tom={TOM.marca} rotulo="Clientes" valor={clientes.length} formatar={inteiro}
-            detalhe={`${ativos} ativo(s) · ${taxis} Taxi · ${contas} ${contas === 1 ? 'conta' : 'contas'} WABA`} />
+            detalhe={`${ativos} ativo(s) · ${taxis} Taxi · ${contas} ${contas === 1 ? 'conta' : 'contas'} de mensagens`} />
           {problemas ? (
             <Kpi icone={AlertTriangle} tom={TOM.erro} rotulo="Com problema" valor={problemas} formatar={inteiro} detalhe="token inválido, expirando ou erro no sync" corValor="text-erro-texto" />
           ) : (
@@ -175,7 +175,7 @@ export function ListaClientes({ painel, onAbrir }: { painel: Painel | null; onAb
 
       <section className="entrar rounded-2xl border border-slate-200 bg-card shadow-sm" style={{ animationDelay: '120ms' }}>
         <div className="flex flex-wrap items-center justify-between gap-3 p-5">
-          <TituloCartao icone={Users} titulo="Clientes" descricao="Clique num cliente para ver as contas WABA e os tokens." />
+          <TituloCartao icone={Users} titulo="Clientes" descricao="Clique num cliente para ver as contas de mensagens e os tokens." />
           <div className="flex flex-wrap items-center gap-2">
             <Segmentado rotulo="Filtrar clientes" valor={segmento} onChange={setSegmento}
               opcoes={[['todos', 'Todos'], ['taxi', 'Taxi'], ['outros', 'Outros']] as const} />
