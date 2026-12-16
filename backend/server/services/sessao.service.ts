@@ -90,7 +90,8 @@ export function criarSessaoService(d: Deps) {
         if (err instanceof ErroToken) {
           if (!cliente.alertaChatfast) await d.repo.atualizarCliente(cliente.id, { alertaChatfast: true });
           // Na empresa admin, um admin pode colar um token novo pela própria tela (primeiroAcesso).
-          throw new ErroNegocio(502, 'HELENA_RECUSOU_TOKEN', 'Integração com o Chatfast precisa ser atualizada. Fale com a Fasterisk', {
+          // 424, não 502: proxy (Cloudflare/Traefik) troca o corpo de 502 pela própria página e o front perde o código.
+          throw new ErroNegocio(424, 'HELENA_RECUSOU_TOKEN', 'Integração com o Chatfast precisa ser atualizada. Fale com a Fasterisk', {
             podeCadastrar: empresaAdmin,
           });
         }
