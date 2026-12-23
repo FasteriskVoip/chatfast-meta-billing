@@ -1,5 +1,5 @@
 import axios, { isAxiosError, type AxiosInstance, type AxiosResponse } from 'axios';
-import type { InfoToken, MetaGateway, NumeroMeta, PontoEnvio, PontoPreco } from '../../domain/ports/MetaGateway.js';
+import type { InfoToken, MetaGateway, NumeroMeta, PontoEnvio, PontoLigacao, PontoPreco } from '../../domain/ports/MetaGateway.js';
 import { ErroIndisponivel, ErroLimite, ErroToken } from '../../domain/ports/erros.js';
 import { BACKOFF_MS, CODIGOS_LIMITE, CODIGOS_TOKEN, deveRetentar } from '../../domain/sync/erros.js';
 import { categoriaMeta, custo, qualidade, tipoPreco } from '../../domain/sync/normalizacao.js';
@@ -196,6 +196,47 @@ export function criarMetaGateway(o: OpcoesGateway): MetaGateway {
       );
       return (r.analytics?.data_points ?? []).map(
         (p): PontoEnvio => ({ inicioUnix: p.start, enviadas: Number(p.sent ?? 0), entregues: Number(p.delivered ?? 0) }),
+      );
+    },
+
+    async callAnalytics(token, wabaId, telefone, inicioUnix, fimUnix) {
+      // Por número (filtro phone_numbers, como em analytics): a doc só mostra data_points sem dimensões.
+      const campo = (metricas: string[]) =>
+        `call_analytics.start(${inicioUnix}).end(${fimUnix}).granularity(DAILY)` +
+        `.phone_numbers(${JSON.stringify([telefone.replace(/\D/g, '')])}).metric_types(${JSON.stringify(metricas)})`;
+      type Ponto = { start: number; direction?: string; count?: number; average_duration?: number; cost?: number | string | null };
+      type Resp = { call_analytics?: { data?: { data_points?: Ponto[] }[] } };
+      const url = `/${encodeURIComponent(wabaId)}`;
+      // Mesmo tratamento do pricing: WABA de parceiro pode recusar COST (#10) → só quantidade e duração.
+      const r = await get<Resp>(token, url, { fields: campo(['COUNT', 'COST', 'AVERAGE_DURATION']) }).catch((err: unknown) => {
+        if ((err as { codigo?: number }).codigo !== 10) throw err;
+        return get<Resp>(token, url, { fields: campo(['COUNT', 'AVERAGE_DURATION']) });
+      });
+      // A Meta quebra o dia por direção/país/faixa: soma num ponto por dia (chave do upsert é número+dia).
+      const porDia = new Map<number, { quantidade: number; originadas: number; segundos: number; cobrados: number; custo: number | null }>();
+      for (const p of (r.call_analytics?.data ?? []).flatMap((d) => d.data_points ?? [])) {
+        const qtd = Number(p.count ?? 0);
+        const c = custo(p.cost);
+        const seg = qtd * Number(p.average_duration ?? 0);
+        const dia = porDia.get(p.start) ?? { quantidade: 0, originadas: 0, segundos: 0, cobrados: 0, custo: null };
+        dia.quantidade += qtd;
+        dia.segundos += seg;
+        if (p.direction === 'BUSINESS_INITIATED') {
+          dia.originadas += qtd;
+          dia.cobrados += seg;
+        }
+        if (c !== null) dia.custo = (dia.custo ?? 0) + Number(c);
+        porDia.set(p.start, dia);
+      }
+      return [...porDia].map(
+        ([inicioUnix, d]): PontoLigacao => ({
+          inicioUnix,
+          quantidade: d.quantidade,
+          duracaoMediaSeg: d.quantidade === 0 ? 0 : d.segundos / d.quantidade,
+          originadas: d.originadas,
+          segundosCobrados: d.cobrados,
+          custo: custo(d.custo),
+        }),
       );
     },
   };

@@ -20,6 +20,7 @@ const resumo = {
     { numeroId: 'n2', conta: 'Loja Principal', display: '+55 61 3399-4000', nomeVerificado: null, qualidade: 'YELLOW', enviadas: 12003, entregues: 11201, taxaEntrega: 0.933, porCategoria: { MARKETING: 5000, UTILITY: 3880, AUTHENTICATION: 1120, SERVICE: 1201 }, custoBrl: '2012.78', percentualDoTotal: 0.25 },
     { numeroId: 'n3', conta: 'Suporte', display: '+55 11 4002-8922', nomeVerificado: 'Suporte Fast', qualidade: 'RED', enviadas: 6100, entregues: 5900, taxaEntrega: 0.967, porCategoria: { MARKETING: 1340, UTILITY: 1000, AUTHENTICATION: 0, SERVICE: 3560 }, custoBrl: '518.00', percentualDoTotal: 0.12 },
   ],
+  ligacoes: { quantidade: 312, originadas: 58, segundos: 41850, segundosCobrados: 9300, serie: Array.from({ length: 14 }, (_, i) => ({ data: `2026-11-${String(i + 1).padStart(2, '0')}`, recebidas: 15 + (i * 7) % 11, originadas: 2 + (i * 3) % 5, segRecebidos: 2000 + (i * 431) % 900, segOriginados: 500 + (i * 211) % 400 })), duracaoMediaSeg: 134, custo: { valor: '8.62', situacao: 'completo', tarifaEstimada: '0.0556' } },
   ultimoSync: '2026-11-17T14:32:00Z',
 };
 const rotas: Record<string, unknown> = {

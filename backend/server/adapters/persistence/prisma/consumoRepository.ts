@@ -1,4 +1,4 @@
-import type { ConsumoRepository, FiltroFatos, LinhaConsumo, LinhaMensagens } from '../../../domain/ports/repositorios.js';
+import type { ConsumoRepository, FiltroFatos, LinhaConsumo, LinhaLigacoes, LinhaMensagens } from '../../../domain/ports/repositorios.js';
 import type { CategoriaMeta, TipoPreco } from '../../../domain/tipos.js';
 import { Prisma as P } from '../../../generated/prisma/client.js';
 import type { Prisma } from './client.js';
@@ -26,7 +26,7 @@ export function criarConsumoRepository(db: Prisma): ConsumoRepository {
             ${l.map((x) => x.data)}::date[], ${l.map((x) => x.categoria)}::categoria_meta[], ${l.map((x) => x.tipoPreco)}::tipo_preco[],
             ${l.map((x) => x.pais)}::varchar[], ${l.map((x) => x.tier)}::text[], ${l.map((x) => x.volume)}::int[],
             ${l.map((x) => x.custo)}::numeric[], ${l.map((x) => x.moeda)}::text[]) AS u
-          ON CONFLICT (numero_id, data, categoria, tipo_preco, pais, tier) DO UPDATE
+          ON CONFLICT (conta_waba_id, numero_id, data, categoria, tipo_preco, pais, tier) DO UPDATE
             SET volume = EXCLUDED.volume, custo = EXCLUDED.custo, moeda = EXCLUDED.moeda, atualizado_em = now()`;
       }
       return total;
@@ -41,7 +41,7 @@ export function criarConsumoRepository(db: Prisma): ConsumoRepository {
           SELECT u.*, now() FROM unnest(
             ${l.map((x) => x.companyid)}::uuid[], ${l.map((x) => x.contaWabaId)}::uuid[], ${l.map((x) => x.numeroId)}::uuid[],
             ${l.map((x) => x.data)}::date[], ${l.map((x) => x.enviadas)}::int[], ${l.map((x) => x.entregues)}::int[]) AS u
-          ON CONFLICT (numero_id, data) DO UPDATE
+          ON CONFLICT (conta_waba_id, numero_id, data) DO UPDATE
             SET enviadas = EXCLUDED.enviadas, entregues = EXCLUDED.entregues, atualizado_em = now()`;
       }
       return total;
@@ -80,6 +80,41 @@ export function criarConsumoRepository(db: Prisma): ConsumoRepository {
       return rs.map(
         (r): LinhaMensagens => ({
           data: r.data, numeroId: r.numero_id, enviadas: Number(r.enviadas), entregues: Number(r.entregues),
+        }),
+      );
+    },
+
+    async upsertLigacoes(linhas) {
+      let total = 0;
+      for (let i = 0; i < linhas.length; i += LOTE) {
+        const l = linhas.slice(i, i + LOTE);
+        total += await db.$executeRaw`
+          INSERT INTO ligacoes_diarias (companyid, conta_waba_id, numero_id, data, quantidade, segundos, segundos_cobrados, originadas, custo, moeda, atualizado_em)
+          SELECT u.*, now() FROM unnest(
+            ${l.map((x) => x.companyid)}::uuid[], ${l.map((x) => x.contaWabaId)}::uuid[], ${l.map((x) => x.numeroId)}::uuid[],
+            ${l.map((x) => x.data)}::date[], ${l.map((x) => x.quantidade)}::int[], ${l.map((x) => x.segundos)}::int[], ${l.map((x) => x.segundosCobrados)}::int[], ${l.map((x) => x.originadas)}::int[],
+            ${l.map((x) => x.custo)}::numeric[], ${l.map((x) => x.moeda)}::text[]) AS u
+          ON CONFLICT (conta_waba_id, numero_id, data) DO UPDATE
+            SET quantidade = EXCLUDED.quantidade, segundos = EXCLUDED.segundos, segundos_cobrados = EXCLUDED.segundos_cobrados, originadas = EXCLUDED.originadas, custo = EXCLUDED.custo,
+                moeda = EXCLUDED.moeda, atualizado_em = now()`;
+      }
+      return total;
+    },
+
+    async ligacoesAgregadas(f) {
+      const rs = await db.$queryRaw<{ data: string; moeda: string; quantidade: bigint; segundos: bigint; segundos_cobrados: bigint; originadas: bigint; custo: string | null; sem_custo: bigint }[]>`
+        SELECT to_char(data, 'YYYY-MM-DD') AS data, moeda, sum(quantidade) AS quantidade, sum(segundos) AS segundos,
+               sum(segundos_cobrados) AS segundos_cobrados, sum(originadas) AS originadas,
+               sum(custo)::text AS custo, count(*) FILTER (WHERE custo IS NULL) AS sem_custo
+        FROM ligacoes_diarias
+        WHERE companyid = ${f.companyid}::uuid AND data BETWEEN ${f.de}::date AND ${f.ate}::date ${filtrosOpcionais(f)}
+        -- com e sem custo separados: somados juntos, a conta sem custo ficaria sem estimativa
+        GROUP BY data, moeda, (custo IS NULL)
+        ORDER BY data`;
+      return rs.map(
+        (r): LinhaLigacoes => ({
+          data: r.data, moeda: r.moeda.trim(), quantidade: Number(r.quantidade), segundos: Number(r.segundos), segundosCobrados: Number(r.segundos_cobrados), originadas: Number(r.originadas),
+          custo: r.custo, semCusto: Number(r.sem_custo),
         }),
       );
     },

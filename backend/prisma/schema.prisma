@@ -125,6 +125,7 @@ model ContaWaba {
   execucoes            ExecucaoSync[]
   consumos             ConsumoDiario[]
   mensagens            MensagensDiarias[]
+  ligacoes             LigacoesDiarias[]
 
   @@index([companyid])
   @@map("conta_waba")
@@ -145,6 +146,7 @@ model Numero {
   conta               ContaWaba       @relation(fields: [contaWabaId], references: [id])
   consumos            ConsumoDiario[]
   mensagens           MensagensDiarias[]
+  ligacoes            LigacoesDiarias[]
 
   @@index([companyid])
   @@map("numero")
@@ -168,7 +170,7 @@ model ConsumoDiario {
   conta        ContaWaba     @relation(fields: [contaWabaId], references: [id])
   numero       Numero        @relation(fields: [numeroId], references: [id])
 
-  @@unique([numeroId, data, categoria, tipoPreco, pais, tier], map: "consumo_diario_chave")
+  @@unique([contaWabaId, numeroId, data, categoria, tipoPreco, pais, tier], map: "consumo_diario_chave")
   @@index([companyid, data])
   @@map("consumo_diario")
 }
@@ -185,9 +187,35 @@ model MensagensDiarias {
   conta        ContaWaba @relation(fields: [contaWabaId], references: [id])
   numero       Numero    @relation(fields: [numeroId], references: [id])
 
-  @@unique([numeroId, data], map: "mensagens_diarias_chave")
+  @@unique([contaWabaId, numeroId, data], map: "mensagens_diarias_chave")
   @@index([companyid, data])
   @@map("mensagens_diarias")
+}
+
+/// Ligações do WhatsApp (call_analytics), por número e dia.
+model LigacoesDiarias {
+  id           BigInt    @id @default(autoincrement())
+  companyid    String    @db.Uuid
+  contaWabaId  String    @map("conta_waba_id") @db.Uuid
+  numeroId     String    @map("numero_id") @db.Uuid
+  data         DateTime  @db.Date
+  quantidade   Int
+  /// quantidade × duração média da Meta, arredondado
+  segundos     Int
+  /// só as ligações feitas pela empresa (BUSINESS_INITIATED): as únicas que a Meta cobra
+  segundosCobrados Int   @default(0) @map("segundos_cobrados")
+  /// quantas ligações a empresa originou (BUSINESS_INITIATED); recebidas = quantidade - originadas
+  originadas   Int       @default(0)
+  /// null = a Meta não informou o custo. Nunca converter em 0.
+  custo        Decimal?  @db.Decimal(14, 6)
+  moeda        String    @db.Char(3)
+  atualizadoEm DateTime  @updatedAt @map("atualizado_em") @db.Timestamptz(6)
+  conta        ContaWaba @relation(fields: [contaWabaId], references: [id])
+  numero       Numero    @relation(fields: [numeroId], references: [id])
+
+  @@unique([contaWabaId, numeroId, data], map: "ligacoes_diarias_chave")
+  @@index([companyid, data])
+  @@map("ligacoes_diarias")
 }
 
 /// Grupo de custo Fasterisk (global, sem companyid): preço em R$ por mensagem cobrada dos clientes Taxi.

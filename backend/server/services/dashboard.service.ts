@@ -1,4 +1,4 @@
-import { montarResumo, type NumeroInfo } from '../domain/consumo/agregacao.js';
+import { agregarLigacoes, montarResumo, type NumeroInfo } from '../domain/consumo/agregacao.js';
 import { diasEntre, hojeNoFuso } from '../domain/consumo/periodo.js';
 import { aplicarPrecoFasterisk } from '../domain/consumo/precos.js';
 import { ErroNegocio } from '../domain/ports/erros.js';
@@ -50,7 +50,7 @@ export function criarDashboardService(d: Deps) {
 
   async function dadosResumo(companyid: string, f: FiltrosDashboard) {
     validarPeriodo(f);
-    const [cliente, grupos, contas, numeros, cotacoes, consumoMeta, mensagens] = await Promise.all([
+    const [cliente, grupos, contas, numeros, cotacoes, consumoMeta, mensagens, linhasLigacoes] = await Promise.all([
       d.repo.clientePorCompanyid(companyid),
       d.repo.listarGruposCusto(),
       d.repo.contasDaEmpresa(companyid),
@@ -58,6 +58,7 @@ export function criarDashboardService(d: Deps) {
       d.repo.listarCotacoes(),
       d.consumo.consumoAgregado({ companyid, de: f.de, ate: f.ate, contaId: f.contaId, numeroId: f.numeroId }),
       d.consumo.mensagensAgregadas({ companyid, de: f.de, ate: f.ate, contaId: f.contaId, numeroId: f.numeroId }),
+      d.consumo.ligacoesAgregadas({ companyid, de: f.de, ate: f.ate, contaId: f.contaId, numeroId: f.numeroId }),
     ]);
     const nomeConta = new Map(contas.map((c) => [c.id, c.nome]));
     const infos: NumeroInfo[] = numeros
@@ -75,15 +76,18 @@ export function criarDashboardService(d: Deps) {
     // fasterisk = o cliente é Taxi (a tela do admin mostra o botão Fasterisk/Meta); custo = qual valor o resumo traz.
     const fasterisk = grupoTaxi && { grupo: grupoTaxi.nome, precoBrl: grupoTaxi.precoBrl };
     const custo: 'fasterisk' | 'meta' = grupo ? 'fasterisk' : 'meta';
-    return { resumo, resumoMeta, fasterisk, custo, contas, consumo, cotacoes, infos, ultimoSync: maisRecente(contas.map((c) => c.ultimoSyncEm)) };
+    const { custoBrl, custoSituacao, tarifaEstimada, ...ligacoesBase } = agregarLigacoes(linhasLigacoes, cotacoes, f.de, f.ate);
+    // Ligações: custo da Meta (ou o preço fixo da Meta por minuto) para todos, Taxi inclusive; o grupo de custo é só das mensagens.
+    const ligacoes = { ...ligacoesBase, custo: { valor: custoBrl, situacao: custoSituacao, tarifaEstimada } };
+    return { resumo, resumoMeta, ligacoes, fasterisk, custo, contas, consumo, cotacoes, infos, ultimoSync: maisRecente(contas.map((c) => c.ultimoSyncEm)) };
   }
 
   return {
     dadosResumo,
 
     async resumo(companyid: string, f: FiltrosDashboard) {
-      const { resumo, fasterisk, custo, ultimoSync } = await dadosResumo(companyid, f);
-      return { ...resumo, ultimoSync, fasterisk, custo };
+      const { resumo, fasterisk, custo, ultimoSync, ligacoes } = await dadosResumo(companyid, f);
+      return { ...resumo, ligacoes, ultimoSync, fasterisk, custo };
     },
 
     async filtros(companyid: string) {

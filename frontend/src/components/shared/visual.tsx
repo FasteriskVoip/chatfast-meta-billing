@@ -18,7 +18,7 @@ export function TituloCartao({ icone: Icone, titulo, descricao }: { icone: Lucid
         <Icone className="size-4 shrink-0 text-blue-600" aria-hidden />
         {titulo}
       </h2>
-      {descricao && <p className="text-xs text-slate-400">{descricao}</p>}
+      {descricao && <p className="text-xs text-slate-500">{descricao}</p>}
     </div>
   );
 }
@@ -56,7 +56,7 @@ export function Kpi({ icone: Icone, tom, rotulo, valor, formatar, detalhe, corVa
     <div className="flex flex-col items-start gap-2 p-4 sm:flex-row sm:gap-3 sm:p-5">
       <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${tom}`}><Icone className="size-4" aria-hidden /></span>
       <div className="min-w-0">
-        <p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">{rotulo}</p>
+        <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{rotulo}</p>
         <p className={`text-2xl font-semibold tabular-nums ${corValor}`}>
           {valor === null ? '—' : formatar(animado)}
           <span className="sr-only"> ({valor === null ? 'indisponível' : formatar(valor)})</span>

@@ -60,21 +60,21 @@ function CartaoFoco({ resumo, foco }: { resumo: Resumo; foco: Grupo }) {
         </div>
         <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-100 bg-slate-100 ${taxi ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} [&>div]:bg-card [&>div]:p-4`}>
           <div>
-            <dt className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">Mensagens</dt>
+            <dt className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Mensagens</dt>
             <dd><Volume valor={c.volume} /></dd>
           </div>
           <div>
-            <dt className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">Cobradas</dt>
+            <dt className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Cobradas</dt>
             <dd className="text-xl font-semibold text-slate-800 tabular-nums sm:text-2xl">{formatarNumero(c.cobradas)}</dd>
           </div>
           {!taxi && (
             <div>
-              <dt className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">Grátis</dt>
+              <dt className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Grátis</dt>
               <dd className="text-xl font-semibold text-slate-800 tabular-nums sm:text-2xl">{formatarNumero(c.gratuitas)}</dd>
             </div>
           )}
           <div>
-            <dt className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">Custo</dt>
+            <dt className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">Custo</dt>
             <dd className="text-xl font-semibold text-slate-800 sm:text-2xl">
               {gratis ? <span className="text-ok-texto">sem custo</span> : <Custo valor={c.custoBrl} situacao={c.custoSituacao} />}
             </dd>
@@ -104,7 +104,7 @@ export function CardsCategoria({ resumo, foco }: { resumo: Resumo; foco?: Grupo 
                 <span className="flex size-8 items-center justify-center rounded-lg" style={{ background: `color-mix(in srgb, ${cor} 12%, white)`, color: cor }}>
                   <Icone className="size-4" aria-hidden />
                 </span>
-                <p className="text-[11px] font-semibold tracking-wide text-slate-400 uppercase">{NOME_GRUPO[c.categoria]}</p>
+                <p className="text-[11px] font-semibold tracking-wide text-slate-500 uppercase">{NOME_GRUPO[c.categoria]}</p>
                 <Tooltip>
                   <TooltipTrigger aria-label={`O que é ${NOME_GRUPO[c.categoria]}?`} className="rounded-full text-slate-400 hover:text-blue-600">
                     <CircleHelp className="size-3.5" aria-hidden />

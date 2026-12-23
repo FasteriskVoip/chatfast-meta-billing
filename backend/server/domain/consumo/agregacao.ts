@@ -1,9 +1,9 @@
-import type { LinhaConsumo, LinhaMensagens } from '../ports/repositorios.js';
+import type { LinhaConsumo, LinhaLigacoes, LinhaMensagens } from '../ports/repositorios.js';
 import { GRUPOS, type DataISO, type Grupo, type Qualidade } from '../tipos.js';
 import { ehCobrada, grupoDaCategoria } from './categorias.js';
 import { converter, deMicro, dividir, type Cotacao, type MotivoSemBrl } from './cotacao.js';
 import { diasDoPeriodo } from './periodo.js';
-import { custoEstimadoBrl } from './precos.js';
+import { custoEstimadoBrl, custoLigacoesEstimadoBrl, precoMinutoLigacao } from './precos.js';
 
 export type SituacaoCusto = 'completo' | 'parcial' | 'indisponivel' | 'sem_cotacao';
 
@@ -234,3 +234,63 @@ export function montarResumo(e: EntradaResumo) {
 }
 
 export type Resumo = ReturnType<typeof montarResumo>;
+
+/** Ligações do período: custo da Meta convertido para BRL; sem custo da Meta, estima pelo preço fixo por minuto. */
+export function agregarLigacoes(linhas: LinhaLigacoes[], cotacoes: Cotacao[], de: DataISO, ate: DataISO) {
+  // Série diária com todos os dias do período (dia sem ligação = 0), recebidas × originadas.
+  const porDia = new Map(diasDoPeriodo(de, ate).map((d) => [d, { recebidas: 0, originadas: 0, segRecebidos: 0, segOriginados: 0 }]));
+  let quantidade = 0;
+  let originadas = 0;
+  let segundos = 0;
+  let segundosCobrados = 0;
+  /** preço por minuto usado quando algum dia foi estimado (mostrado na tela); null = tudo veio da Meta */
+  let tarifaEstimada: string | null = null;
+  let brl = 0n;
+  let convertidas = 0;
+  let faltas = 0;
+  const motivos = new Set<MotivoSemBrl>();
+  for (const l of linhas) {
+    quantidade += l.quantidade;
+    segundos += l.segundos;
+    segundosCobrados += l.segundosCobrados;
+    originadas += l.originadas;
+    const dia = porDia.get(l.data);
+    if (dia) {
+      dia.recebidas += l.quantidade - l.originadas;
+      dia.originadas += l.originadas;
+      dia.segRecebidos += l.segundos - l.segundosCobrados;
+      dia.segOriginados += l.segundosCobrados;
+    }
+    if (l.quantidade === 0 && l.custo === null) continue;
+    const estimado = l.custo === null ? custoLigacoesEstimadoBrl(l) : null;
+    if (estimado !== null) tarifaEstimada = precoMinutoLigacao(l.data);
+    const c = estimado !== null ? converter(estimado, 'BRL', l.data, cotacoes) : converter(l.custo, l.moeda, l.data, cotacoes);
+    if (c.brlMicro === null) {
+      faltas++;
+      motivos.add(c.motivo);
+      continue;
+    }
+    brl += c.brlMicro;
+    convertidas++;
+    if (l.semCusto > 0 && estimado === null) {
+      faltas++;
+      motivos.add('sem_custo');
+    }
+  }
+  const custoSituacao: SituacaoCusto =
+    faltas === 0 ? 'completo'
+    : convertidas > 0 ? 'parcial'
+    : motivos.size === 1 && motivos.has('sem_cotacao') ? 'sem_cotacao'
+    : 'indisponivel';
+  return {
+    quantidade,
+    originadas,
+    segundos,
+    segundosCobrados,
+    serie: [...porDia].map(([data, d]) => ({ data, ...d })),
+    duracaoMediaSeg: quantidade === 0 ? null : Math.round(segundos / quantidade),
+    tarifaEstimada,
+    custoBrl: custoSituacao === 'completo' || custoSituacao === 'parcial' ? deMicro(brl) : null,
+    custoSituacao,
+  };
+}

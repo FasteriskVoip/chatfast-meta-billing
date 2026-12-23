@@ -3,13 +3,13 @@ import { hojeNoFuso } from '../domain/consumo/periodo.js';
 import type { Cifra } from '../domain/ports/Cifra.js';
 import type { MetaGateway } from '../domain/ports/MetaGateway.js';
 import type {
-  ConsumoRepository, ContaRegistro, ContaRepository, LinhaConsumoNova, LinhaMensagensNova,
+  ConsumoRepository, ContaRegistro, ContaRepository, LinhaConsumoNova, LinhaLigacoesNova, LinhaMensagensNova,
 } from '../domain/ports/repositorios.js';
 import { mensagemErro, statusPorErro } from '../domain/sync/erros.js';
 import { calcularJanela } from '../domain/sync/janela.js';
 import { dataNoFuso, fusoIana, soDigitos } from '../domain/sync/normalizacao.js';
 import { aposErro, aposSucesso, coletavel, tokenExpirando } from '../domain/sync/status.js';
-import { ErroToken } from '../domain/ports/erros.js';
+import { ErroIndisponivel, ErroLimite, ErroToken } from '../domain/ports/erros.js';
 import type { OrigemSync, StatusExecucao } from '../domain/tipos.js';
 
 export interface Logger {
@@ -44,9 +44,11 @@ export function criarSyncService(d: Deps) {
     const waba = await d.meta.obterWaba(token, contaSalva.wabaId);
     const conta = { ...contaSalva, moeda: waba.moeda, fuso: fusoIana(waba.fusoMeta) };
     const numeros = await d.repo.sincronizarNumeros(conta, await d.meta.listarNumeros(token, conta.wabaId));
-    const porTelefone = new Map(numeros.map((n) => [soDigitos(n.display), n]));
+    // Número migrado entre WABAs da mesma empresa: o histórico da WABA antiga casa pelo telefone com o número
+    // que hoje está na outra conta. Os da própria conta entram por último e vencem em telefone repetido.
+    const daEmpresa = (await d.repo.numerosDaEmpresa(conta.companyid)).filter((n) => n.contaWabaId !== conta.id);
+    const porTelefone = new Map([...daEmpresa, ...numeros].map((n) => [soDigitos(n.display), n]));
     const ativos = numeros.filter((n) => n.coletaAtiva && !n.naoEncontradoNaMeta);
-    const coletar = new Set(ativos.map((n) => n.id));
 
     const precos = await d.meta.pricingAnalytics(token, conta.wabaId, janela.inicioUnix, janela.fimUnix);
     const linhas: LinhaConsumoNova[] = [];
@@ -57,7 +59,7 @@ export function criarSyncService(d: Deps) {
         semNumero++;
         continue;
       }
-      if (!coletar.has(n.id)) continue;
+      if (!n.coletaAtiva) continue;
       linhas.push({
         companyid: conta.companyid, contaWabaId: conta.id, numeroId: n.id, data: dataNoFuso(p.inicioUnix, conta.fuso),
         categoria: p.categoria, tipoPreco: p.tipoPreco, pais: p.pais, tier: p.tier, volume: p.volume, custo: p.custo,
@@ -70,8 +72,13 @@ export function criarSyncService(d: Deps) {
     const comVolume = linhas.filter((l) => l.volume > 0);
     const semCustoMeta = comVolume.length > 0 && comVolume.every((l) => l.custo === null);
 
+    // Analytics por número: os que estão na WABA hoje e os que tiveram pricing nela na janela (número que saiu).
+    const comPricing = new Set(linhas.map((l) => l.numeroId));
+    const consultar = [...new Map([...ativos, ...[...porTelefone.values()].filter((n) => comPricing.has(n.id))]
+      .map((n) => [n.id, n])).values()];
+
     const mensagens: LinhaMensagensNova[] = [];
-    for (const n of ativos) {
+    for (const n of consultar) {
       for (const p of await d.meta.analytics(token, conta.wabaId, n.display, janela.inicioUnix, janela.fimUnix)) {
         mensagens.push({
           companyid: conta.companyid, contaWabaId: conta.id, numeroId: n.id,
@@ -80,7 +87,26 @@ export function criarSyncService(d: Deps) {
       }
     }
 
-    const total = (await d.consumo.upsertConsumo(linhas)) + (await d.consumo.upsertMensagens(mensagens));
+    const ligacoes: LinhaLigacoesNova[] = [];
+    try {
+      for (const n of consultar) {
+        for (const p of await d.meta.callAnalytics(token, conta.wabaId, n.display, janela.inicioUnix, janela.fimUnix)) {
+          ligacoes.push({
+            companyid: conta.companyid, contaWabaId: conta.id, numeroId: n.id, data: dataNoFuso(p.inicioUnix, conta.fuso),
+            quantidade: p.quantidade, segundos: Math.round(p.quantidade * p.duracaoMediaSeg),
+            originadas: p.originadas, segundosCobrados: Math.round(p.segundosCobrados), custo: p.custo, moeda: conta.moeda,
+          });
+        }
+      }
+    } catch (err) {
+      // WABA sem Calling (ou recusa da Meta só nas ligações) não derruba o sync das mensagens.
+      if (err instanceof ErroToken || err instanceof ErroLimite || err instanceof ErroIndisponivel) throw err;
+      d.log.warn({ contaId: conta.id, err: d.serializarErro(err) }, 'call_analytics recusado; conta sem ligações neste sync');
+      ligacoes.length = 0;
+    }
+
+    const total = (await d.consumo.upsertConsumo(linhas)) + (await d.consumo.upsertMensagens(mensagens))
+      + (await d.consumo.upsertLigacoes(ligacoes));
     return { total, semCustoMeta: comVolume.length > 0 ? semCustoMeta : conta.semCustoMeta, moeda: conta.moeda, fuso: conta.fuso };
   }
 

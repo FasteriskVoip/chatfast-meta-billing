@@ -59,6 +59,17 @@ export interface Resumo {
     enviadas: number; entregues: number; taxaEntrega: number | null; porCategoria: Record<Grupo, number>;
     custoBrl: string | null; percentualDoTotal: number;
   }[];
+  /** Ligações do WhatsApp; custo da Meta (ou preço fixo da Meta por minuto), também para cliente Taxi. */
+  ligacoes: {
+    quantidade: number; segundos: number; duracaoMediaSeg: number | null;
+    /** ligações originadas pela empresa (recebidas = quantidade - originadas) */
+    originadas: number;
+    /** segundos das originadas pela empresa, as únicas cobradas */
+    segundosCobrados: number;
+    serie: { data: string; recebidas: number; originadas: number; segRecebidos: number; segOriginados: number }[];
+    /** tarifaEstimada: R$/min usado quando a Meta não informou o custo; null = custo da Meta */
+    custo: { valor: string | null; situacao: SituacaoCusto; tarifaEstimada: string | null };
+  };
   ultimoSync: string | null;
   /** Cliente Taxi: preço do grupo Fasterisk (null nos demais). O nome do grupo só vem para o admin. */
   fasterisk: { grupo?: string; precoBrl: string } | null;
