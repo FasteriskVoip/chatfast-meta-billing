@@ -171,6 +171,32 @@ export interface LinhaMensagensNova {
   entregues: number;
 }
 
+export interface LinhaLigacoesNova {
+  companyid: string;
+  contaWabaId: string;
+  numeroId: string;
+  data: DataISO;
+  quantidade: number;
+  segundos: number;
+  segundosCobrados: number;
+  originadas: number;
+  custo: string | null;
+  moeda: string;
+}
+
+/** Ligações agrupadas por (data, moeda, com ou sem custo): cada linha tem custo em todas as origens ou em nenhuma. */
+export interface LinhaLigacoes {
+  data: DataISO;
+  moeda: string;
+  quantidade: number;
+  segundos: number;
+  segundosCobrados: number;
+  originadas: number;
+  /** soma dos custos informados; null se nenhuma linha tinha custo */
+  custo: string | null;
+  semCusto: number;
+}
+
 /** Consumo agrupado por (data, número, categoria, tipo de preço, moeda). */
 export interface LinhaConsumo {
   data: DataISO;
@@ -193,10 +219,12 @@ export interface LinhaMensagens {
   entregues: number;
 }
 
-/** Fatos diários (pricing_analytics e analytics). */
+/** Fatos diários (pricing_analytics, analytics e call_analytics). */
 export interface ConsumoRepository {
   upsertConsumo(linhas: LinhaConsumoNova[]): Promise<number>;
   upsertMensagens(linhas: LinhaMensagensNova[]): Promise<number>;
   consumoAgregado(f: FiltroFatos): Promise<LinhaConsumo[]>;
   mensagensAgregadas(f: FiltroFatos): Promise<LinhaMensagens[]>;
+  upsertLigacoes(linhas: LinhaLigacoesNova[]): Promise<number>;
+  ligacoesAgregadas(f: FiltroFatos): Promise<LinhaLigacoes[]>;
 }

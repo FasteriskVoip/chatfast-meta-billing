@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Cifra } from '../server/domain/ports/Cifra.js';
 import type {
   ClienteRegistro, ConsumoRepository, ContaRegistro, ContaRepository, CotacaoRegistro, ExecucaoRegistro, GrupoCustoRegistro,
-  LinhaConsumoNova, LinhaMensagensNova, NovaAuditoria, NumeroRegistro,
+  LinhaConsumoNova, LinhaLigacoesNova, LinhaMensagensNova, NovaAuditoria, NumeroRegistro,
 } from '../server/domain/ports/repositorios.js';
 
 /** Cifra de teste reversível e óbvia (não é segurança: só para conferir que o token não vaza). */
@@ -157,13 +157,14 @@ export class RepoMemoria implements ContaRepository {
 export class ConsumoMemoria implements ConsumoRepository {
   consumo = new Map<string, LinhaConsumoNova>();
   mensagens = new Map<string, LinhaMensagensNova>();
+  ligacoes = new Map<string, LinhaLigacoesNova>();
 
   async upsertConsumo(linhas: LinhaConsumoNova[]) {
-    for (const l of linhas) this.consumo.set([l.numeroId, l.data, l.categoria, l.tipoPreco, l.pais, l.tier].join('|'), { ...l });
+    for (const l of linhas) this.consumo.set([l.contaWabaId, l.numeroId, l.data, l.categoria, l.tipoPreco, l.pais, l.tier].join('|'), { ...l });
     return linhas.length;
   }
   async upsertMensagens(linhas: LinhaMensagensNova[]) {
-    for (const l of linhas) this.mensagens.set(`${l.numeroId}|${l.data}`, { ...l });
+    for (const l of linhas) this.mensagens.set(`${l.contaWabaId}|${l.numeroId}|${l.data}`, { ...l });
     return linhas.length;
   }
   private filtra<T extends { companyid: string; data: string; contaWabaId: string; numeroId: string }>(
@@ -192,5 +193,26 @@ export class ConsumoMemoria implements ConsumoRepository {
   }
   async mensagensAgregadas(f: Parameters<ConsumoRepository['mensagensAgregadas']>[0]) {
     return this.filtra(this.mensagens.values(), f).map((l) => ({ data: l.data, numeroId: l.numeroId, enviadas: l.enviadas, entregues: l.entregues }));
+  }
+  async upsertLigacoes(linhas: LinhaLigacoesNova[]) {
+    for (const l of linhas) this.ligacoes.set(`${l.contaWabaId}|${l.numeroId}|${l.data}`, { ...l });
+    return linhas.length;
+  }
+  async ligacoesAgregadas(f: Parameters<ConsumoRepository['ligacoesAgregadas']>[0]) {
+    const grupos = new Map<string, { data: string; moeda: string; quantidade: number; segundos: number; segundosCobrados: number; originadas: number; custos: (string | null)[] }>();
+    for (const l of this.filtra(this.ligacoes.values(), f)) {
+      const k = `${l.data}|${l.moeda}|${l.custo === null}`;
+      const g = grupos.get(k) ?? { data: l.data, moeda: l.moeda, quantidade: 0, segundos: 0, segundosCobrados: 0, originadas: 0, custos: [] };
+      g.quantidade += l.quantidade;
+      g.segundos += l.segundos;
+      g.segundosCobrados += l.segundosCobrados;
+      g.originadas += l.originadas;
+      g.custos.push(l.custo);
+      grupos.set(k, g);
+    }
+    return [...grupos.values()].map(({ custos, ...g }) => {
+      const informados = custos.filter((c): c is string => c !== null);
+      return { ...g, custo: informados.length ? informados.reduce((a, b) => a + Number(b), 0).toFixed(6) : null, semCusto: custos.length - informados.length };
+    });
   }
 }

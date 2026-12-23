@@ -70,7 +70,7 @@ export function GraficoCategorias({ resumo, foco }: { resumo: Resumo } & Foco) {
           <BarChart data={dados} maxBarSize={48}>
             <CartesianGrid vertical={false} stroke="#EDEFF5" />
             <XAxis dataKey="dia" {...EIXO} />
-            <YAxis {...EIXO} width={modo === 'custo' ? 60 : 44} tickFormatter={(v: number) => (modo === 'custo' ? `R$ ${eixoY(v)}` : eixoY(v))} />
+            <YAxis {...EIXO} width={modo === 'custo' ? 60 : 44} tickFormatter={(v: number) => (modo === 'custo' ? `R$ ${eixoY(v)}` : eixoY(v))} />
             <ChartTooltip cursor={{ fill: '#F4F6FA' }} content={<ChartTooltipContent />} />
             {!foco && <ChartLegend content={<ChartLegendContent />} verticalAlign="top" />}
             {grupos.map((g, i) => (
@@ -115,7 +115,7 @@ export function GraficoCustoPorMensagem({ resumo, foco }: { resumo: Resumo } & F
           <LineChart data={dados}>
             <CartesianGrid vertical={false} stroke="#EDEFF5" />
             <XAxis dataKey="dia" {...EIXO} />
-            <YAxis {...EIXO} width={60} tickFormatter={(v: number) => `R$ ${v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}`} />
+            <YAxis {...EIXO} width={68} tickFormatter={(v: number) => `R$ ${v.toLocaleString('pt-BR', { maximumFractionDigits: 3 })}`} />
             <ChartTooltip content={<ChartTooltipContent />} />
             {!foco && <ChartLegend content={<ChartLegendContent />} verticalAlign="top" />}
             {grupos.map((g) => (

@@ -146,3 +146,28 @@ describe('metaGraphGateway', () => {
     expect(pts[0]).toEqual({ inicioUnix: 1762916400, enviadas: 250, entregues: 245 });
   });
 });
+
+describe('metaGraphGateway.callAnalytics', () => {
+  // Formato real: data[].data_points, vários pontos por dia (direção/país/faixa).
+  const resp = { call_analytics: { data: [{ data_points: [
+    { start: 1765958400, end: 1766044800, direction: 'BUSINESS_INITIATED', cost: 0.47795, count: 3, average_duration: 100 },
+    { start: 1765958400, end: 1766044800, direction: 'USER_INITIATED', cost: 0, count: 1, average_duration: 20 },
+  ] }] } };
+
+  it('filtra pelo número, pede COUNT/COST/AVERAGE_DURATION e normaliza', async () => {
+    const { gw: g, chamadas } = gw([{ data: resp }]);
+    expect(await g.callAnalytics(TOKEN, '102290129340398', '+55 61 3399-3888', 1, 2)).toEqual([
+      { inicioUnix: 1765958400, quantidade: 4, duracaoMediaSeg: 80, originadas: 3, segundosCobrados: 300, custo: '0.477950' },
+    ]);
+    expect(chamadas[0]!.params!.fields).toBe(
+      'call_analytics.start(1).end(2).granularity(DAILY).phone_numbers(["556133993888"]).metric_types(["COUNT","COST","AVERAGE_DURATION"])',
+    );
+  });
+
+  it('WABA de parceiro recusa COST (#10) → refaz sem COST, custo null', async () => {
+    const semCusto = { call_analytics: { data: [{ data_points: [{ start: 1, count: 2, average_duration: 30 }] }] } };
+    const { gw: g, chamadas } = gw([{ erro: { error: { code: 10, message: 'sem permissão' } }, status: 403 }, { data: semCusto }]);
+    expect(await g.callAnalytics(TOKEN, '1', '5561', 1, 2)).toEqual([{ inicioUnix: 1, quantidade: 2, duracaoMediaSeg: 30, originadas: 0, segundosCobrados: 0, custo: null }]);
+    expect(chamadas[1]!.params!.fields).toContain('metric_types(["COUNT","AVERAGE_DURATION"])');
+  });
+});

@@ -16,13 +16,16 @@ import { linkAdmin } from '@/features/admin/tipos';
 import { BotaoSincronizar } from './BotaoSincronizar';
 import { BotoesExportar } from './BotoesExportar';
 import { CardsCategoria } from './CardsCategoria';
+import { Atencao } from './Atencao';
 import { Destaques } from './Destaques';
+import { periodoAnterior } from './gestao';
 import { FaixaDesatualizado } from './FaixaDesatualizado';
+import { Ligacoes } from './Ligacoes';
 import { Filtros } from './Filtros';
 import { GraficoCategorias, GraficoCustoPorMensagem, GraficoMensagens } from './Graficos';
 import { TabelaNumeros } from './TabelaNumeros';
-import { presetPeriodo } from './periodo';
-import { NOME_GRUPO, type FiltroAplicado, type Filtros as Opcoes, type Resumo, type Status } from './tipos';
+import { hojeNoFuso, presetPeriodo } from './periodo';
+import { NOME_GRUPO, semGratis, type FiltroAplicado, type Filtros as Opcoes, type Resumo, type Status } from './tipos';
 import './print.css';
 
 /** Admin da Fasterisk pode abrir o dashboard de um cliente com ?ver=<companyid>. */
@@ -79,8 +82,23 @@ function DashboardPage({ sessao }: { sessao: SessaoAberta }) {
 
   useEffect(carregarResumo, [carregarResumo]);
 
+  // Comparação com o período anterior: segunda chamada ao mesmo resumo. Sem histórico que cubra, não compara.
+  const [anterior, setAnterior] = useState<Resumo | null>(null);
+  const desde = opcoes?.historicoDesde;
+  useEffect(() => {
+    setAnterior(null);
+    if (!params || !desde) return;
+    const janela = periodoAnterior(params.de!, params.ate!);
+    if (janela.de < desde) return;
+    let valido = true;
+    api.get<Resumo>('/dashboard/resumo', { params: { ...params, ...janela } })
+      .then((r) => { if (valido) setAnterior(r.data); })
+      .catch(() => {}); // a tela funciona sem a comparação
+    return () => { valido = false; };
+  }, [params, desde]);
+
   const ultimoSync = status?.ultimoSync ?? resumo?.ultimoSync ?? null;
-  const vazio = resumo && resumo.total.volume === 0 && resumo.envio.enviadas === 0;
+  const vazio = resumo && resumo.total.volume === 0 && resumo.envio.enviadas === 0 && resumo.ligacoes.quantidade === 0;
   /** Categoria aplicada: a tela entra em "modo foco" nela. */
   const foco = aplicado?.categoria || null;
   const antesDoHistorico = aplicado && opcoes?.historicoDesde && aplicado.de < opcoes.historicoDesde;
@@ -181,14 +199,18 @@ function DashboardPage({ sessao }: { sessao: SessaoAberta }) {
         {resumo && !vazio && (
           // Enquanto o novo filtro carrega, o conteúdo antigo esmaece em vez de sumir: números e barras deslizam para os novos valores.
           <div aria-busy={atualizando} className={`space-y-6 transition-opacity duration-300 ${atualizando ? 'pointer-events-none opacity-50' : ''}`}>
-            <div className="entrar" style={atraso(2)}><Destaques resumo={resumo} foco={foco} /></div>
+            <div className="entrar" style={atraso(2)}><Destaques resumo={resumo} anterior={atualizando ? null : anterior} hoje={hojeNoFuso(new Date(), opcoes?.fuso ?? 'America/Sao_Paulo')} foco={foco} /></div>
+            <Atencao resumo={resumo} />
             <CardsCategoria resumo={resumo} foco={foco} />
             <div className="grid gap-6 xl:grid-cols-2">
               <div className="entrar" style={atraso(3)}><GraficoCategorias resumo={resumo} foco={foco} /></div>
               <div className="entrar" style={atraso(4)}><GraficoMensagens resumo={resumo} foco={foco} /></div>
             </div>
-            <div className="entrar" style={atraso(5)}><GraficoCustoPorMensagem resumo={resumo} foco={foco} /></div>
-            <div className="entrar" style={atraso(6)}><TabelaNumeros resumo={resumo} foco={foco} /></div>
+            {/* Com preço fixo por mensagem (Taxi) o gráfico seria uma linha reta. */}
+            {!semGratis(resumo) && <div className="entrar" style={atraso(5)}><GraficoCustoPorMensagem resumo={resumo} foco={foco} /></div>}
+            {/* Ligações não têm categoria: somem no modo foco. */}
+            {resumo.ligacoes.quantidade > 0 && !foco && <div className="entrar" style={atraso(7)}><Ligacoes ligacoes={resumo.ligacoes} /></div>}
+            <div className="entrar" style={atraso(8)}><TabelaNumeros resumo={resumo} foco={foco} /></div>
           </div>
         )}
       </main>

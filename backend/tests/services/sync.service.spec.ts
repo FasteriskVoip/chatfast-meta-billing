@@ -101,6 +101,26 @@ describe('sync.service.sincronizarConta', () => {
   });
 });
 
+describe('sync.service número migrado entre WABAs', () => {
+  it('WABA antiga sem o número ainda grava o histórico dele, sem sobrescrever a WABA nova no mesmo dia', async () => {
+    const numeroP1 = { phoneNumberId: 'p1', display: '+55 61 3399-3888', verifiedName: 'X', qualidade: 'GREEN' as const };
+    let antiga = '';
+    const meta = metaPadrao({ listarNumeros: vi.fn(async (_t: string, waba: string) => (waba === antiga ? [] : [numeroP1])) });
+    const { repo, consumo, cliente, conta, n1, svc } = montar(meta);
+    const velha = repo.addConta(cliente, { historicoDesde: null });
+    antiga = velha.wabaId;
+
+    expect(await svc.sincronizarConta(velha.id, 'CICLO')).toBe('OK');
+    expect(await svc.sincronizarConta(conta.id, 'CICLO')).toBe('OK');
+
+    const linhas = [...consumo.consumo.values()];
+    expect(linhas.filter((l) => l.contaWabaId === velha.id && l.numeroId === n1.id)).toHaveLength(2);
+    expect(linhas.filter((l) => l.contaWabaId === conta.id)).toHaveLength(2);
+    expect([...consumo.mensagens.values()].map((m) => m.contaWabaId).sort()).toEqual([conta.id, velha.id].sort());
+    expect(n1.naoEncontradoNaMeta).toBe(false);
+  });
+});
+
 describe('sync.service.executarTick', () => {
   it('erro na conta A não impede a conta B; pausada e cliente inativo ficam fora', async () => {
     const meta = metaPadrao({
@@ -121,5 +141,32 @@ describe('sync.service.executarTick', () => {
     expect(repo.contas.find((c) => c.id === a.id)!.status).toBe('ERRO_SYNC');
     expect(repo.contas.find((c) => c.id === b.id)!.status).toBe('ATIVA');
     expect((meta.listarNumeros as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1])).toEqual(['A', 'B']);
+  });
+});
+
+describe('sync.service ligações', () => {
+  it('grava as ligações por número e dia, com segundos = quantidade × duração média', async () => {
+    const meta = metaPadrao({ callAnalytics: vi.fn(async () => [{ inicioUnix: DIA, quantidade: 4, duracaoMediaSeg: 90.5, originadas: 1, segundosCobrados: 120.4, custo: '0.120000' }]) });
+    const { consumo, conta, n1, svc } = montar(meta);
+    expect(await svc.sincronizarConta(conta.id, 'CICLO')).toBe('OK');
+    expect([...consumo.ligacoes.values()]).toEqual([
+      expect.objectContaining({ numeroId: n1.id, data: '2025-11-12', quantidade: 4, segundos: 362, segundosCobrados: 120, originadas: 1, custo: '0.120000', moeda: 'USD' }),
+    ]);
+    expect(meta.callAnalytics).toHaveBeenCalledWith('EAAG-meta-token-9999', conta.wabaId, '+55 61 3399-3888', expect.any(Number), expect.any(Number));
+  });
+
+  it('Meta recusa call_analytics (WABA sem Calling) → sync OK, mensagens gravadas, sem ligações', async () => {
+    const meta = metaPadrao({ callAnalytics: vi.fn(async () => { throw Object.assign(new Error('Meta recusou'), { codigo: 100 }); }) });
+    const { consumo, conta, svc } = montar(meta);
+    expect(await svc.sincronizarConta(conta.id, 'CICLO')).toBe('OK');
+    expect(consumo.consumo.size).toBe(2);
+    expect(consumo.ligacoes.size).toBe(0);
+  });
+
+  it('token recusado em call_analytics continua derrubando o sync', async () => {
+    const meta = metaPadrao({ callAnalytics: vi.fn(async () => { throw new ErroToken('expirado', 190); }) });
+    const { repo, conta, svc } = montar(meta);
+    expect(await svc.sincronizarConta(conta.id, 'CICLO')).toBe('ERRO');
+    expect(repo.contas[0]!.status).toBe('TOKEN_INVALIDO');
   });
 });

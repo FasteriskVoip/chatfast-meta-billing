@@ -16,7 +16,7 @@ export function TabelaNumeros({ resumo, foco }: { resumo: Resumo; foco?: Grupo |
       <div className="flex flex-wrap items-start justify-between gap-3 p-5">
         <TituloCartao icone={Phone} titulo="Consumo por número"
           descricao={foco ? `Mensagens e custo de ${NOME_GRUPO[foco]} por número, do maior para o menor.` : 'Quanto cada número enviou, entregou e custou no período.'} />
-        <Badge className="bg-slate-100 text-slate-500 tabular-nums">{linhas.length} número(s)</Badge>
+        <Badge className="bg-slate-100 text-slate-500 tabular-nums">{linhas.length} {linhas.length === 1 ? 'número' : 'números'}</Badge>
       </div>
       {linhas.length === 0 ? (
         <div className="border-t border-slate-100"><Vazio icone={Phone} texto="Nenhum número com consumo no período." /></div>
@@ -25,9 +25,7 @@ export function TabelaNumeros({ resumo, foco }: { resumo: Resumo; foco?: Grupo |
           <Table className="text-xs">
             <TableHeader>
               <TableRow>
-                <TableHead className="pl-5">Conta de mensagens</TableHead>
-                <TableHead>Número</TableHead>
-                <TableHead>Nome verificado</TableHead>
+                <TableHead className="pl-5">Número</TableHead>
                 <TableHead>Qualidade</TableHead>
                 {!foco && (
                   <>
@@ -51,9 +49,12 @@ export function TabelaNumeros({ resumo, foco }: { resumo: Resumo; foco?: Grupo |
                 const q = ROTULO_QUALIDADE[n.qualidade] ?? ROTULO_QUALIDADE.UNKNOWN!;
                 return (
                   <TableRow key={n.numeroId} className={`entrar ${foco && !n.porCategoria[foco] ? 'opacity-50' : ''}`} style={{ animationDelay: `${200 + i * 50}ms` }}>
-                    <TableCell className="pl-5 text-slate-500">{n.conta}</TableCell>
-                    <TableCell className="font-semibold text-slate-800 tabular-nums">{n.display}</TableCell>
-                    <TableCell className="text-slate-600">{n.nomeVerificado ?? '—'}</TableCell>
+                    <TableCell className="pl-5">
+                      <span className="block font-semibold text-slate-800 tabular-nums">{n.display}</span>
+                      <span className="block text-[11px] text-slate-500">
+                        {[n.nomeVerificado, n.conta].filter((t, k, a) => t && a.indexOf(t) === k).join(' · ')}
+                      </span>
+                    </TableCell>
                     <TableCell><Badge className={q.cls}>{q.texto}</Badge></TableCell>
                     {!foco && (
                       <>

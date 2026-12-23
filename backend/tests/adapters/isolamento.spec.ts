@@ -21,6 +21,10 @@ function cenario() {
   void consumo.upsertMensagens([
     { companyid: CID_B, contaWabaId: contaB.id, numeroId: nB.id, data: '2026-11-02', enviadas: 999, entregues: 999 },
   ]);
+  void consumo.upsertLigacoes([
+    { companyid: CID_A, contaWabaId: contaA.id, numeroId: nA.id, data: '2026-11-02', quantidade: 1, segundos: 60, segundosCobrados: 0, originadas: 0, custo: '1.000000', moeda: 'BRL' },
+    { companyid: CID_B, contaWabaId: contaB.id, numeroId: nB.id, data: '2026-11-02', quantidade: 777, segundos: 999, segundosCobrados: 0, originadas: 0, custo: '777.000000', moeda: 'BRL' },
+  ]);
   return { repo, consumo };
 }
 

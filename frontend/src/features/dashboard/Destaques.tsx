@@ -1,46 +1,81 @@
 import { CalendarDays, CheckCheck, Gauge, Info, Receipt, Send, TrendingUp, Wallet } from 'lucide-react';
-import { formatarData, formatarNumero, formatarPercentual } from '@/components/shared/formatos';
+import { formatarBRL, formatarData, formatarDiaMes, formatarNumero, formatarPercentual } from '@/components/shared/formatos';
 import { TOM } from '@/components/shared/tons';
 import { Kpi } from '@/components/shared/visual';
-import { formatarPreco } from '@/features/admin/tipos';
 import { Custo } from './Custo';
+import { projecaoDoMes, somarCustos, variacao } from './gestao';
 import { NOME_GRUPO, semGratis, type Grupo, type Resumo } from './tipos';
 
 const inteiro = (n: number) => formatarNumero(Math.round(n));
 
 /** O custo é a primeira pergunta do cliente: vem em destaque; envio e entrega ao lado. */
-export function Destaques({ resumo, foco }: { resumo: Resumo; foco?: Grupo | null }) {
+export function Destaques({ resumo, anterior: periodoPassado, hoje, foco }: { resumo: Resumo; anterior: Resumo | null; hoje: string; foco?: Grupo | null }) {
   const { envio, periodo, total } = resumo;
   const gratuitas = total.volume - total.cobradas;
   const taxi = semGratis(resumo);
+  // Período que é só hoje está pela metade: comparar com um dia inteiro mostraria uma queda que não existe.
+  const soHoje = periodo.de === hoje;
+  const anterior = soHoje ? null : periodoPassado;
+  // Total gasto = mensagens + ligações. Com categoria filtrada, só as mensagens dela (ligação não tem categoria).
+  const mensagensDe = (r: Resumo) => ({ valor: r.total.custoBrl, situacao: r.total.custoSituacao });
+  const totalDe = (r: Resumo) => (foco ? mensagensDe(r) : somarCustos(mensagensDe(r), r.ligacoes.custo));
+  const gasto = totalDe(resumo);
+  const gastoAntes = anterior && totalDe(anterior);
+  // Custo parcial ou indisponível não entra em conta: compararia valores incompletos.
+  const completo = (c: ReturnType<typeof totalDe> | null) => (c?.situacao === 'completo' && c.valor !== null ? Number(c.valor) : null);
+  const custo = completo(gasto);
+  const custoAntes = completo(gastoAntes);
+  const delta = custo !== null && custoAntes !== null ? variacao(custo, custoAntes) : null;
+  const deltaEnviadas = anterior && !foco ? variacao(envio.enviadas, anterior.envio.enviadas) : null;
+  const projecao = custo !== null ? projecaoDoMes(custo, periodo.de, periodo.ate, hoje) : null;
+  const vs = anterior && `vs. ${[...new Set([anterior.periodo.de, anterior.periodo.ate])].map(formatarDiaMes).join(' a ')}`;
+  const seta = (d: number) => `${d >= 0 ? '▲' : '▼'} ${formatarPercentual(Math.abs(d))}`;
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,22rem)_1fr]">
       <section aria-label="Custo do período" className="flex flex-col justify-between gap-4 rounded-2xl bg-gradient-to-br from-blue-600 to-blue-500 p-6 text-white shadow-sm">
         <div className="space-y-1">
           <p className="flex items-center gap-2 text-[11px] font-semibold tracking-wide text-white/80 uppercase">
-            <Wallet className="size-4" aria-hidden /> {foco ? `Custo de ${NOME_GRUPO[foco]} no período` : 'Custo estimado no período'}
+            <Wallet className="size-4" aria-hidden /> {foco ? `Custo de ${NOME_GRUPO[foco]} no período` : 'Total gasto no período (estimado)'}
           </p>
           <p className="text-4xl leading-tight font-bold tabular-nums [&_svg]:text-white/80">
-            <Custo valor={total.custoBrl} situacao={total.custoSituacao} diasSemCusto={total.diasSemCusto} />
+            <Custo valor={gasto.valor} situacao={gasto.situacao} diasSemCusto={total.custoSituacao === 'parcial' ? total.diasSemCusto : undefined} />
           </p>
           <p className="text-xs text-white/80">{formatarData(periodo.de)} a {formatarData(periodo.ate)}</p>
-        </div>
-        <dl className="rounded-xl bg-white/10 p-3 text-sm">
-          <div>
-            <dt className="text-[11px] text-white/70">{taxi ? 'Mensagens cobradas' : 'Cobradas · grátis'}</dt>
-            <dd className="font-semibold tabular-nums">{formatarNumero(total.cobradas)}{!taxi && ` · ${formatarNumero(gratuitas)}`}</dd>
-          </div>
-        </dl>
-        <p className="text-[10px] leading-snug text-white/70">
-          {resumo.custo === 'fasterisk' && resumo.fasterisk ? (
-            <>{formatarPreco(resumo.fasterisk.precoBrl)} por mensagem. Todas as mensagens são cobradas.</>
-          ) : (
-            <>
-              Convertido para R$ pela cotação de cada dia
-              {total.convertidoComCotacaoPosterior && ' · parte com cotação posterior'}. Valor aproximado: a cobrança oficial é a fatura da Meta.
-            </>
+          {delta !== null && (
+            <p className="pt-1 text-sm">
+              <span className="font-semibold tabular-nums">{seta(delta)}</span>{' '}
+              <span className="text-white/80">{vs} ({formatarBRL(gastoAntes!.valor)})</span>
+            </p>
           )}
-        </p>
+          {projecao !== null && (
+            <p className="text-sm">
+              <span className="text-white/80">Previsão para o mês:</span>{' '}
+              <span className="font-semibold tabular-nums">{formatarBRL(projecao.toFixed(2))}</span>
+            </p>
+          )}
+        </div>
+        {!foco && (
+          <dl className="space-y-2 rounded-xl bg-white/10 px-3 py-2.5 text-sm [&_svg]:text-white/80">
+            {([['Mensagens', mensagensDe(resumo)], ['Ligações', resumo.ligacoes.custo]] as const).map(([rotulo, parte]) => (
+              <div key={rotulo} className="flex items-center justify-between gap-2">
+                <dt className="text-white/80">{rotulo}</dt>
+                <dd className="font-semibold"><Custo valor={parte.valor} situacao={parte.situacao} /></dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {foco && (
+          <p className="flex items-center justify-between gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-sm">
+            <span className="text-white/80">{taxi ? 'Mensagens cobradas' : 'Cobradas · grátis'}</span>
+            <span className="font-semibold tabular-nums">{formatarNumero(total.cobradas)}{!taxi && ` · ${formatarNumero(gratuitas)}`}</span>
+          </p>
+        )}
+        {resumo.custo === 'meta' && (
+          <p className="text-[10px] leading-snug text-white/70">
+            Convertido para R$ pela cotação de cada dia
+            {total.convertidoComCotacaoPosterior && ' · parte com cotação posterior'}. Valor aproximado: a cobrança oficial é a fatura da Meta.
+          </p>
+        )}
       </section>
 
       <section
@@ -48,7 +83,9 @@ export function Destaques({ resumo, foco }: { resumo: Resumo; foco?: Grupo | nul
         className={`grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm xl:grid-cols-3 [&>*]:bg-card`}
       >
         <Kpi icone={Send} tom={TOM.marca} rotulo="Enviadas" valor={envio.enviadas} formatar={inteiro}
-          detalhe={`${formatarNumero(Math.round(envio.mediaDiaria))} por dia em média`} />
+          detalhe={soHoje ? 'hoje, até a última atualização' : deltaEnviadas === null
+            ? `${formatarNumero(Math.round(envio.mediaDiaria))} por dia em média`
+            : `${seta(deltaEnviadas)} ${vs}`} />
         <Kpi icone={CheckCheck} tom={TOM.sucesso} rotulo="Entregues" valor={envio.entregues} formatar={inteiro}
           detalhe={`${formatarNumero(envio.naoEntregues)} não entregues`} />
         <Kpi icone={Gauge} tom={TOM.sucesso} rotulo="Taxa de entrega" valor={envio.taxaEntrega} formatar={(n) => formatarPercentual(n)}

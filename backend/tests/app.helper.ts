@@ -20,6 +20,7 @@ export function metaFake(over: Partial<MetaGateway> = {}): MetaGateway {
     listarNumeros: vi.fn(async () => []),
     pricingAnalytics: vi.fn(async () => []),
     analytics: vi.fn(async () => []),
+    callAnalytics: vi.fn(async () => []),
     ...over,
   };
 }

@@ -37,3 +37,20 @@ export function aplicarPrecoFasterisk<T extends { tipoPreco: TipoPreco; volume: 
     ...l, tipoPreco: 'REGULAR' as const, custo: deMicro(preco * BigInt(l.volume)), moeda: 'BRL', semCusto: 0,
   }));
 }
+
+/**
+ * Preço fixo da Meta por minuto de ligação feita pela empresa (BUSINESS_INITIATED), em BRL; as recebidas são grátis.
+ * ponytail: R$ 0,0556/min tirado do custo que a Meta informou numa WABA com cobrança direta (Brasil, faixa 0–500 mil min,
+ * igual em todos os dias desde 2026-10-19). Ignora país e faixas de volume; acrescentar vigência a cada reajuste.
+ */
+const TABELA_LIGACOES: { vigenteDesde: DataISO; precoMinuto: string }[] = [{ vigenteDesde: '2026-10-01', precoMinuto: '0.0556' }];
+
+/** Preço fixo da Meta por minuto de ligação no dia, em BRL; null = sem preço vigente. */
+export const precoMinutoLigacao = (data: DataISO): string | null =>
+  TABELA_LIGACOES.filter((t) => t.vigenteDesde <= data).sort((a, b) => (a.vigenteDesde < b.vigenteDesde ? 1 : -1))[0]?.precoMinuto ?? null;
+
+/** Custo estimado das ligações em BRL para quando a Meta não informa (WABA via parceiro); null = sem preço no dia. */
+export function custoLigacoesEstimadoBrl(l: { data: DataISO; segundosCobrados: number }): string | null {
+  const preco = precoMinutoLigacao(l.data);
+  return preco === null ? null : deMicro((paraMicro(preco) * BigInt(l.segundosCobrados)) / 60n);
+}
