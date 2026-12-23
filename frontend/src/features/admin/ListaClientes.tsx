@@ -16,7 +16,7 @@ import { telaPersistida } from '@/lib/telaPersistida';
 import { FormCliente } from './FormCliente';
 import { RelatorioClientes } from './RelatorioClientes';
 import { Kpi, PILULA, Segmentado, TituloCartao } from '@/components/shared/visual';
-import { ROTULO_STATUS, linkVerDashboard, type ClienteLinha, type ConsumoMes, type GrupoCusto, type Painel } from './tipos';
+import { ROTULO_STATUS, linkVerDashboard, type ClienteLinha, type ConsumoMes, type GrupoCusto } from './tipos';
 
 const inteiro = (n: number) => Math.round(n).toLocaleString('pt-BR');
 const reais = (n: number) => formatarBRL(n.toFixed(2));
@@ -37,6 +37,23 @@ function CustoMes({ c, falhou }: { c?: ConsumoMes['clientes'][number]; falhou: b
 /** Fasterisk − Meta de um cliente Taxi; null quando falta um dos dois (custo ausente nunca vira 0). */
 const margem = (c?: ConsumoMes['clientes'][number]) =>
   c?.custoFasteriskBrl == null || c.custoBrl === null ? null : Number(c.custoFasteriskBrl) - Number(c.custoBrl);
+
+/** Totais dos indicadores só com os clientes do filtro. Soma os custos conhecidos; nenhum conhecido = null, nunca 0. */
+export function resumirConsumo(consumo: ConsumoMes['clientes'], ids: ReadonlySet<string>) {
+  const cs = consumo.filter((c) => ids.has(c.clienteId));
+  const soma = (vs: (string | number | null)[]) => {
+    const conhecidos = vs.filter((v) => v !== null);
+    return conhecidos.length ? conhecidos.reduce<number>((t, v) => t + Number(v), 0) : null;
+  };
+  return {
+    custoMeta: soma(cs.map((c) => c.custoBrl)),
+    incompleto: cs.some((c) => c.custoSituacao !== 'completo'),
+    receitaTaxi: soma(cs.map((c) => c.custoFasteriskBrl)),
+    // Margem só entre os Taxi com os dois custos conhecidos; os sem custo Meta ficam de fora e são avisados.
+    margemTotal: soma(cs.map(margem)),
+    taxiSemMeta: cs.filter((c) => c.custoFasteriskBrl !== null && c.custoBrl === null).length,
+  };
+}
 
 /** Diferença em R$ com sinal, verde quando a Fasterisk cobra mais que paga, vermelho quando cobra menos. */
 function Margem({ valor }: { valor: number | null }) {
@@ -83,7 +100,7 @@ function CabecalhoOrdenavel({ coluna, rotulo, ordem, onOrdenar, className = '' }
   );
 }
 
-export function ListaClientes({ painel, onAbrir }: { painel: Painel | null; onAbrir: (id: string) => void }) {
+export function ListaClientes({ onAbrir }: { onAbrir: (id: string) => void }) {
   const [clientes, setClientes] = useState<ClienteLinha[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [novo, setNovo] = useState(false);
@@ -109,7 +126,6 @@ export function ListaClientes({ painel, onAbrir }: { painel: Painel | null; onAb
   }, []);
   useEffect(carregar, [carregar]);
   const custoDe = new Map(consumo?.clientes.map((c) => [c.clienteId, c]));
-  const custoTotal = consumo?.total.custoBrl == null ? null : Number(consumo.total.custoBrl);
 
   const termo = busca.trim().toLowerCase();
   const valor: Record<Coluna, (c: ClienteLinha) => string | number | null> = {
@@ -120,49 +136,47 @@ export function ListaClientes({ painel, onAbrir }: { painel: Painel | null; onAb
     fasterisk: (c) => (custoDe.get(c.id)?.custoFasteriskBrl == null ? null : Number(custoDe.get(c.id)!.custoFasteriskBrl)),
     sync: (c) => (c.ultimoSync ? Date.parse(c.ultimoSync) : null),
   };
-  const visiveis = clientes
-    ?.filter((c) =>
-      (segmento === 'todos' || c.taxi === (segmento === 'taxi')) &&
-      (segmento !== 'taxi' || !grupo || c.grupoCustoId === grupo) &&
-      (!termo || c.nome.toLowerCase().includes(termo) || c.companyid.includes(termo)))
+  // Segmento + grupo valem para os indicadores e a tabela; a busca por nome só para a tabela.
+  const filtrados = clientes?.filter((c) =>
+    (segmento === 'todos' || c.taxi === (segmento === 'taxi')) &&
+    (segmento !== 'taxi' || !grupo || c.grupoCustoId === grupo)) ?? [];
+  const visiveis = clientes && filtrados
+    .filter((c) => !termo || c.nome.toLowerCase().includes(termo) || c.companyid.includes(termo))
     .sort(comparadorNulosNoFim(valor[ordem.coluna], ordem.desc));
-  const ativos = clientes?.filter((c) => c.status === 'ATIVO').length ?? 0;
-  const contas = clientes?.reduce((s, c) => s + c.contas, 0) ?? 0;
-  const taxis = clientes?.filter((c) => c.taxi).length ?? 0;
-  // Margem só entre os Taxi com os dois custos conhecidos; os sem custo Meta ficam de fora e são avisados.
-  const comMargem = consumo?.clientes.filter((c) => margem(c) !== null) ?? [];
-  const margemTotal = comMargem.length ? comMargem.reduce((t, c) => t + margem(c)!, 0) : null;
-  const taxiSemMeta = (consumo?.clientes.filter((c) => c.custoFasteriskBrl !== null).length ?? 0) - comMargem.length;
-  const receitaTaxi = consumo?.total.custoFasteriskBrl == null ? null : Number(consumo.total.custoFasteriskBrl);
-  const problemas = painel?.contasComProblema ?? 0;
+  const ativos = filtrados.filter((c) => c.status === 'ATIVO').length;
+  const contas = filtrados.reduce((s, c) => s + c.contas, 0);
+  const taxis = filtrados.filter((c) => c.taxi).length;
+  const { custoMeta, incompleto, receitaTaxi, margemTotal, taxiSemMeta } =
+    resumirConsumo(consumo?.clientes ?? [], new Set(filtrados.map((c) => c.id)));
+  const problemas = filtrados.reduce((s, c) => s + c.contasComProblema, 0);
 
   return (
     <>
       {erro && <p role="alert" className="text-sm text-erro-texto">{erro}</p>}
 
-      {clientes && painel ? (
+      {clientes ? (
         <section
           aria-label="Resumo"
           className="entrar grid grid-cols-1 gap-px overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-sm sm:grid-cols-2 lg:grid-cols-4 [&>*]:bg-card"
           style={{ animationDelay: '60ms' }}
         >
-          <Kpi icone={Wallet} tom={TOM.marca} rotulo="Custo Meta no mês" valor={custoTotal} formatar={reais}
+          <Kpi icone={Wallet} tom={TOM.marca} rotulo="Custo Meta no mês" valor={custoMeta} formatar={reais}
             detalhe={consumoFalhou ? (
               <>Não foi possível calcular. <button type="button" className="font-semibold text-blue-600 hover:underline" onClick={carregar}>Tentar de novo</button></>
             ) : consumo
-              ? `estimado, de ${formatarDiaMes(consumo.periodo.de)} a ${formatarDiaMes(consumo.periodo.ate)}${consumo.total.incompleto ? ' · parte sem custo da Meta' : ''}`
+              ? `estimado, de ${formatarDiaMes(consumo.periodo.de)} a ${formatarDiaMes(consumo.periodo.ate)}${incompleto ? ' · parte sem custo da Meta' : ''}`
               : 'calculando…'} />
           <Kpi icone={margemTotal !== null && margemTotal < 0 ? TrendingDown : TrendingUp} tom={margemTotal !== null && margemTotal < 0 ? TOM.erro : TOM.sucesso}
             rotulo="Fasterisk (Taxi) no mês" valor={receitaTaxi} formatar={reais}
-            detalhe={consumoFalhou ? 'não foi possível calcular' : !consumo ? 'calculando…' : receitaTaxi === null ? 'nenhum cliente Taxi com consumo' : margemTotal === null ? 'margem indisponível: sem custo da Meta' : (
+            detalhe={segmento === 'outros' ? 'só se aplica a clientes Taxi' : consumoFalhou ? 'não foi possível calcular' : !consumo ? 'calculando…' : receitaTaxi === null ? 'nenhum cliente Taxi com consumo' : margemTotal === null ? 'margem indisponível: sem custo da Meta' : (
               <>
                 margem sobre a Meta{' '}
                 <b className={margemTotal < 0 ? 'text-erro-texto' : 'text-ok-texto'}>{margemTotal < 0 ? '−' : '+'}{formatarBRL(Math.abs(margemTotal).toFixed(2))}</b>
                 {taxiSemMeta > 0 && ` · ${taxiSemMeta} sem custo da Meta`}
               </>
             )} />
-          <Kpi icone={Users} tom={TOM.marca} rotulo="Clientes" valor={clientes.length} formatar={inteiro}
-            detalhe={`${ativos} ativo(s) · ${taxis} Taxi · ${contas} ${contas === 1 ? 'conta' : 'contas'} de mensagens`} />
+          <Kpi icone={Users} tom={TOM.marca} rotulo="Clientes" valor={filtrados.length} formatar={inteiro}
+            detalhe={`${ativos} ativo(s) · ${segmento === 'todos' ? `${taxis} Taxi · ` : ''}${contas} ${contas === 1 ? 'conta' : 'contas'} de mensagens`} />
           {problemas ? (
             <Kpi icone={AlertTriangle} tom={TOM.erro} rotulo="Com problema" valor={problemas} formatar={inteiro} detalhe="token inválido, expirando ou erro no sync" corValor="text-erro-texto" />
           ) : (

@@ -9,6 +9,9 @@ import { registrarAuditoria } from './auditoria.service.js';
 import { contaView } from './contas.service.js';
 import type { SyncService } from './sync.service.js';
 
+/** Conta que pede ação do admin; PAUSADA é escolha, não problema. */
+const comProblema = (c: ContaRegistro) => c.status === 'TOKEN_INVALIDO' || c.status === 'ERRO_SYNC' || c.status === 'TOKEN_EXPIRANDO';
+
 const clienteView = (c: ClienteRegistro) => ({
   id: c.id, nome: c.nome, companyid: c.companyid, status: c.status,
   tokenChatfastUltimos4: c.tokenChatfastUltimos4, alertaChatfast: c.alertaChatfast, taxi: c.taxi, grupoCustoId: c.grupoCustoId,
@@ -75,6 +78,7 @@ export function criarClientesService(d: Deps) {
         return {
           ...clienteView(c),
           contas: cs.length,
+          contasComProblema: cs.filter(comProblema).length,
           piorStatus: piorStatus(cs.map((x) => x.status)),
           ultimoSync: ultimos.length ? new Date(Math.max(...ultimos)) : null,
           alerta: c.alertaChatfast || cs.some((x) => STATUS_PROBLEMA.has(x.status) && x.status !== 'PAUSADA'),
@@ -87,7 +91,7 @@ export function criarClientesService(d: Deps) {
       const hoje = hojeNoFuso(agora(), FUSO_PADRAO);
       const vigente = cotacoes.find((c) => c.vigenteDesde <= hoje) ?? null;
       return {
-        contasComProblema: contas.filter((c) => c.status === 'TOKEN_INVALIDO' || c.status === 'ERRO_SYNC' || c.status === 'TOKEN_EXPIRANDO').length,
+        contasComProblema: contas.filter(comProblema).length,
         cotacaoVigente: vigente && { valor: vigente.valor, vigenteDesde: vigente.vigenteDesde },
         semCotacao: cotacoes.length === 0,
         alertasAtivos: d.alertasAtivos ?? false,
