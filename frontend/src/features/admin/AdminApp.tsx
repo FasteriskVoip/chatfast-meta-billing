@@ -89,7 +89,7 @@ function Painel({ sessao }: { sessao: SessaoAberta }) {
         ) : clienteId ? (
           <DetalheCliente clienteId={clienteId} alertasAtivos={painel?.alertasAtivos ?? false} onVoltar={() => setClienteId(null)} onAlterada={carregarPainel} />
         ) : (
-          <ListaClientes painel={painel} onAbrir={setClienteId} />
+          <ListaClientes onAbrir={setClienteId} />
         )}
       </main>
     </div>

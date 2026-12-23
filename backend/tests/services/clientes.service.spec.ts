@@ -50,7 +50,7 @@ describe('clientes.service', () => {
     repo.addConta(c, { status: 'ATIVA' });
     repo.addConta(c, { status: 'TOKEN_INVALIDO' });
     const [x] = await svc.listar();
-    expect(x).toMatchObject({ contas: 2, piorStatus: 'TOKEN_INVALIDO', alerta: true });
+    expect(x).toMatchObject({ contas: 2, contasComProblema: 1, piorStatus: 'TOKEN_INVALIDO', alerta: true });
     expect(JSON.stringify(x)).not.toMatch(/cifrado/);
   });
 

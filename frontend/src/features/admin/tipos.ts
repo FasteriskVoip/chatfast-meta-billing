@@ -14,6 +14,7 @@ export interface ClienteLinha {
   /** Grupo de custo Fasterisk: o preço por mensagem cobrada que o cliente Taxi vê. */
   grupoCustoId: string;
   contas: number;
+  contasComProblema: number;
   piorStatus: StatusConta | null;
   ultimoSync: string | null;
   alerta: boolean;
@@ -49,7 +50,7 @@ export interface Conta {
   numeros: Numero[];
 }
 
-export interface ClienteDetalhe extends Omit<ClienteLinha, 'contas' | 'piorStatus' | 'ultimoSync' | 'alerta'> {
+export interface ClienteDetalhe extends Omit<ClienteLinha, 'contas' | 'contasComProblema' | 'piorStatus' | 'ultimoSync' | 'alerta'> {
   inativoDesde: string | null;
   /** Alertas de consumo em R$ (null = sem alerta) e quando foram enviados no dia/mês corrente. */
   limiteDiarioBrl: string | null;
