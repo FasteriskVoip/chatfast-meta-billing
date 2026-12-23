@@ -44,3 +44,6 @@ export function fusoIana(timezoneMeta: string | null | undefined): string {
 
 /** Compara números ignorando formatação ("+55 61 3399-3888" ≡ "556133993888"). */
 export const soDigitos = (t: string | null | undefined) => (t ?? '').replace(/\D/g, '');
+
+/** phoneNumberId provisório do número que a Meta cobra mas não lista mais (saiu da WABA): um por empresa e telefone. */
+export const idForaDaMeta = (companyid: string, telefone: string | null) => `fora-da-meta:${companyid}:${soDigitos(telefone)}`;

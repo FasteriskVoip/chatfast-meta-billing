@@ -121,6 +121,52 @@ describe('sync.service número migrado entre WABAs', () => {
   });
 });
 
+describe('sync.service custo de número que a Meta não lista mais', () => {
+  const orfao = (over: Partial<MetaGateway> = {}) =>
+    metaPadrao({ pricingAnalytics: vi.fn(async () => [ponto({ telefone: '5511988887777', custo: '2.500000' })]), ...over });
+
+  it('grava o custo num número provisório, sem duplicar no sync seguinte, mesmo com analytics recusado', async () => {
+    const meta = orfao({ analytics: vi.fn(async (_t: string, _w: string, tel: string) => {
+      if (tel === '+5511988887777') throw new Error('Meta recusou a chamada (400/100)');
+      return [];
+    }) });
+    const { repo, consumo, conta, svc } = montar(meta);
+    expect(await svc.sincronizarConta(conta.id, 'CICLO')).toBe('OK');
+    expect(await svc.sincronizarConta(conta.id, 'CICLO')).toBe('OK');
+    const n = repo.numeros.filter((x) => x.display === '+5511988887777');
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatchObject({ companyid: CID_A, naoEncontradoNaMeta: true });
+    expect([...consumo.consumo.values()]).toEqual([expect.objectContaining({ companyid: CID_A, numeroId: n[0]!.id, custo: '2.500000' })]);
+  });
+
+  it('ponto sem telefone também conta e não consulta analytics com número vazio', async () => {
+    const meta = orfao({ pricingAnalytics: vi.fn(async () => [ponto({ telefone: null })]) });
+    const { consumo, conta, svc } = montar(meta);
+    expect(await svc.sincronizarConta(conta.id, 'CICLO')).toBe('OK');
+    expect([...consumo.consumo.values()]).toEqual([expect.objectContaining({ custo: '1.000000' })]);
+    expect(meta.analytics).toHaveBeenCalledTimes(1);
+  });
+
+  it('número que volta para a Meta assume o provisório (não conta em dobro)', async () => {
+    const meta = orfao();
+    const { repo, consumo, conta, svc } = montar(meta);
+    await svc.sincronizarConta(conta.id, 'CICLO');
+    meta.listarNumeros = vi.fn(async () => [{ phoneNumberId: 'p9', display: '+55 11 98888-7777', verifiedName: 'Y', qualidade: 'GREEN' as const }]);
+    await svc.sincronizarConta(conta.id, 'CICLO');
+    expect(repo.numeros.filter((n) => n.display.includes('7777'))).toEqual([expect.objectContaining({ phoneNumberId: 'p9', naoEncontradoNaMeta: false })]);
+    expect(consumo.consumo.size).toBe(1);
+  });
+
+  it('não usa o número de mesmo telefone de outra empresa', async () => {
+    const { repo, consumo, conta, svc } = montar(orfao());
+    const outra = repo.addNumero(repo.addConta(repo.addCliente({ companyid: CID_B })), { display: '+55 11 98888-7777' });
+    await svc.sincronizarConta(conta.id, 'CICLO');
+    const [l] = [...consumo.consumo.values()];
+    expect(l!.companyid).toBe(CID_A);
+    expect(l!.numeroId).not.toBe(outra.id);
+  });
+});
+
 describe('sync.service.executarTick', () => {
   it('erro na conta A não impede a conta B; pausada e cliente inativo ficam fora', async () => {
     const meta = metaPadrao({

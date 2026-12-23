@@ -52,12 +52,15 @@ export function criarSyncService(d: Deps) {
 
     const precos = await d.meta.pricingAnalytics(token, conta.wabaId, janela.inicioUnix, janela.fimUnix);
     const linhas: LinhaConsumoNova[] = [];
-    let semNumero = 0;
+    let foraDaMeta = 0;
     for (const p of precos) {
-      const n = porTelefone.get(soDigitos(p.telefone));
+      const tel = soDigitos(p.telefone);
+      let n = porTelefone.get(tel);
       if (!n) {
-        semNumero++;
-        continue;
+        // A Meta cobra por um número que não lista mais (excluído ou movido): o custo é da conta e não pode sumir.
+        n = await d.repo.registrarForaDaMeta(conta, p.telefone);
+        porTelefone.set(tel, n);
+        foraDaMeta++;
       }
       if (!n.coletaAtiva) continue;
       linhas.push({
@@ -66,7 +69,7 @@ export function criarSyncService(d: Deps) {
         moeda: conta.moeda,
       });
     }
-    if (semNumero > 0) d.log.warn({ contaId: conta.id, pontos: semNumero }, 'pontos de pricing sem número correspondente');
+    if (foraDaMeta > 0) d.log.warn({ contaId: conta.id, numeros: foraDaMeta }, 'números cobrados que a Meta não lista mais; cadastrados');
 
     // Linha de crédito de parceiro: a Meta manda volume sem custo (research R-12).
     const comVolume = linhas.filter((l) => l.volume > 0);
@@ -75,11 +78,17 @@ export function criarSyncService(d: Deps) {
     // Analytics por número: os que estão na WABA hoje e os que tiveram pricing nela na janela (número que saiu).
     const comPricing = new Set(linhas.map((l) => l.numeroId));
     const consultar = [...new Map([...ativos, ...[...porTelefone.values()].filter((n) => comPricing.has(n.id))]
-      .map((n) => [n.id, n])).values()];
+      .map((n) => [n.id, n])).values()].filter((n) => soDigitos(n.display));
 
     const mensagens: LinhaMensagensNova[] = [];
     for (const n of consultar) {
-      for (const p of await d.meta.analytics(token, conta.wabaId, n.display, janela.inicioUnix, janela.fimUnix)) {
+      const envios = await d.meta.analytics(token, conta.wabaId, n.display, janela.inicioUnix, janela.fimUnix).catch((err: unknown) => {
+        // Recusa da Meta só para um número que saiu da WABA não pode derrubar o custo já coletado.
+        if (ativos.includes(n) || err instanceof ErroToken || err instanceof ErroLimite || err instanceof ErroIndisponivel) throw err;
+        d.log.warn({ contaId: conta.id, numeroId: n.id, err: d.serializarErro(err) }, 'analytics recusado para número fora da WABA');
+        return [];
+      });
+      for (const p of envios) {
         mensagens.push({
           companyid: conta.companyid, contaWabaId: conta.id, numeroId: n.id,
           data: dataNoFuso(p.inicioUnix, conta.fuso), enviadas: p.enviadas, entregues: p.entregues,
