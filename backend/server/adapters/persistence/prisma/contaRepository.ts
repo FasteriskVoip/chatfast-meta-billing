@@ -1,6 +1,7 @@
 import type {
   ClienteRegistro, ContaRegistro, ContaRepository, CotacaoRegistro, GrupoCustoRegistro, NumeroRegistro,
 } from '../../../domain/ports/repositorios.js';
+import { idForaDaMeta, soDigitos } from '../../../domain/sync/normalizacao.js';
 import type { Prisma } from './client.js';
 import { deData, deDataNula, paraData } from './client.js';
 
@@ -122,7 +123,17 @@ export function criarContaRepository(db: Prisma): ContaRepository {
       return r && numero(r);
     },
     async sincronizarNumeros(c, numeros) {
+      const existentes = new Set((await db.numero.findMany({
+        where: { phoneNumberId: { in: numeros.map((n) => n.phoneNumberId) } }, select: { phoneNumberId: true },
+      })).map((n) => n.phoneNumberId));
       await db.$transaction([
+        // Número que volta para a Meta assume o provisório: o histórico continua na mesma linha, sem contar em dobro.
+        ...numeros.filter((n) => !existentes.has(n.phoneNumberId) && soDigitos(n.display)).map((n) =>
+          db.numero.updateMany({
+            where: { companyid: c.companyid, phoneNumberId: idForaDaMeta(c.companyid, n.display) },
+            data: { phoneNumberId: n.phoneNumberId, contaWabaId: c.id },
+          }),
+        ),
         ...numeros.map((n) =>
           db.numero.upsert({
             where: { phoneNumberId: n.phoneNumberId },
@@ -139,6 +150,17 @@ export function criarContaRepository(db: Prisma): ContaRepository {
         }),
       ]);
       return repo.numerosDaConta(c.id);
+    },
+    async registrarForaDaMeta(c, telefone) {
+      const phoneNumberId = idForaDaMeta(c.companyid, telefone);
+      return numero(await db.numero.upsert({
+        where: { phoneNumberId },
+        create: {
+          contaWabaId: c.id, companyid: c.companyid, phoneNumberId, naoEncontradoNaMeta: true,
+          displayPhoneNumber: soDigitos(telefone) ? `+${soDigitos(telefone)}` : 'Número não informado',
+        },
+        update: {},
+      }));
     },
     async atualizarNumero(id, patch) {
       return numero(await db.numero.update({ where: { id }, data: patch }));

@@ -121,8 +121,10 @@ export interface ContaRepository {
   numerosDaConta(contaId: string): Promise<NumeroRegistro[]>;
   numerosDaEmpresa(companyid: string): Promise<NumeroRegistro[]>;
   numeroPorId(id: string): Promise<NumeroRegistro | null>;
-  /** Cria os novos, atualiza os existentes e marca os sumidos como não encontrados. */
+  /** Cria os novos (ou assume o provisório do mesmo telefone), atualiza os existentes e marca os sumidos como não encontrados. */
   sincronizarNumeros(conta: ContaRegistro, numeros: NumeroMeta[]): Promise<NumeroRegistro[]>;
+  /** Número que a Meta cobra na conta mas não lista mais: guarda o custo dele. Idempotente por empresa e telefone. */
+  registrarForaDaMeta(conta: ContaRegistro, telefone: string | null): Promise<NumeroRegistro>;
   atualizarNumero(id: string, patch: { coletaAtiva: boolean }): Promise<NumeroRegistro>;
 
   iniciarExecucao(d: { companyid: string; contaWabaId: string; origem: OrigemSync; status: StatusExecucao; janelaDe: DataISO; janelaAte: DataISO }): Promise<string>;

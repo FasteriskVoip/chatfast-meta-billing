@@ -4,6 +4,7 @@ import type {
   ClienteRegistro, ConsumoRepository, ContaRegistro, ContaRepository, CotacaoRegistro, ExecucaoRegistro, GrupoCustoRegistro,
   LinhaConsumoNova, LinhaLigacoesNova, LinhaMensagensNova, NovaAuditoria, NumeroRegistro,
 } from '../server/domain/ports/repositorios.js';
+import { idForaDaMeta, soDigitos } from '../server/domain/sync/normalizacao.js';
 
 /** Cifra de teste reversível e óbvia (não é segurança: só para conferir que o token não vaza). */
 export const cifraFake: Cifra = {
@@ -105,6 +106,10 @@ export class RepoMemoria implements ContaRepository {
   async numeroPorId(id: string) { return this.numeros.find((n) => n.id === id) ?? null; }
   async sincronizarNumeros(conta: ContaRegistro, numeros: Parameters<ContaRepository['sincronizarNumeros']>[1]) {
     for (const m of numeros) {
+      const provisorio = this.numeros.find((x) => x.phoneNumberId === idForaDaMeta(conta.companyid, m.display));
+      if (provisorio && soDigitos(m.display) && !this.numeros.some((x) => x.phoneNumberId === m.phoneNumberId)) {
+        Object.assign(provisorio, { phoneNumberId: m.phoneNumberId, contaWabaId: conta.id });
+      }
       const n = this.numeros.find((x) => x.phoneNumberId === m.phoneNumberId);
       if (n) Object.assign(n, { display: m.display, verifiedName: m.verifiedName, qualidade: m.qualidade, naoEncontradoNaMeta: false });
       else this.addNumero(conta, { phoneNumberId: m.phoneNumberId, display: m.display, verifiedName: m.verifiedName, qualidade: m.qualidade });
@@ -112,6 +117,13 @@ export class RepoMemoria implements ContaRepository {
     const ids = new Set(numeros.map((n) => n.phoneNumberId));
     for (const n of this.numeros) if (n.contaWabaId === conta.id && !ids.has(n.phoneNumberId)) n.naoEncontradoNaMeta = true;
     return this.numerosDaConta(conta.id);
+  }
+  async registrarForaDaMeta(conta: ContaRegistro, telefone: string | null) {
+    const phoneNumberId = idForaDaMeta(conta.companyid, telefone);
+    return this.numeros.find((n) => n.phoneNumberId === phoneNumberId) ?? this.addNumero(conta, {
+      phoneNumberId, display: soDigitos(telefone) ? `+${soDigitos(telefone)}` : 'Número não informado',
+      verifiedName: null, qualidade: 'UNKNOWN', naoEncontradoNaMeta: true,
+    });
   }
   async atualizarNumero(id: string, patch: { coletaAtiva: boolean }) {
     const n = this.numeros.find((x) => x.id === id)!;
